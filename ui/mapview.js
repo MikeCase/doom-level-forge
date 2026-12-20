@@ -85,7 +85,30 @@ const PALETTES = {
 };
 const FALLBACK_PALETTE = PALETTES.tech;
 
+/* Hazard pools (sector.kind === 'pool'): nukage / slime → toxic green (special 7),
+   lava → ember red-orange (special 5). Deliberately theme-independent. */
+function poolIsLava(sec) {
+  const flat = typeof sec.floorFlat === 'string' ? sec.floorFlat.toUpperCase() : '';
+  if (flat.startsWith('LAVA')) return true;
+  if (flat.startsWith('NUKAGE') || flat.startsWith('SLIME')) return false;
+  return sec.special === 5;
+}
+function poolLook(sec, i) {
+  const lava = poolIsLava(sec);
+  const base = lava ? { h: 33, c: 0.215, l: 0.585 } : { h: 148, c: 0.185, l: 0.56 };
+  const ln = clamp(((sec.light ?? 160) - 112) / 120, 0, 1);
+  const j = (Math.sin((i + 1) * 12.9898) * 43758.5453) % 1;
+  const l = clamp(base.l + (ln - 0.5) * 0.08 + j * 0.015, 0.36, 0.76);
+  return {
+    lava,
+    fill: col(l, base.c, base.h),
+    core: col(Math.min(0.86, l + 0.12), base.c * 0.9, base.h + (lava ? 12 : 4)),
+    rim: col(INK[0], INK[1], INK[2], 0.56),
+  };
+}
+
 function sectorFill(pal, sec, i) {
+  if (sec.kind === 'pool') return poolLook(sec, i).fill;
   const base = sec.kind === 'exit' ? pal.exit
     : sec.kind === 'corridor' ? pal.corr
     : sec.kind === 'door' ? pal.door
@@ -298,8 +321,18 @@ export class MapView {
 
     // ── floor fills (one rect per non-void cell) ──
     const fills = new Array(secs.length);
-    for (let i = 0; i < secs.length; i++) fills[i] = sectorFill(pal, secs[i], i);
+    const poolFills = new Array(secs.length);
+    for (let i = 0; i < secs.length; i++) {
+      if (secs[i] && secs[i].kind === 'pool') {
+        const look = poolLook(secs[i], i);
+        poolFills[i] = look;
+        fills[i] = look.fill;
+      } else {
+        fills[i] = sectorFill(pal, secs[i], i);
+      }
+    }
     const doorCells = [];
+    const poolCells = [];
     for (let gy = 0; gy < gridH; gy++) {
       const top = byBottom - (gy + 1) * cellPx;
       for (let gx = 0; gx < gridW; gx++) {
@@ -309,6 +342,7 @@ export class MapView {
         s.fillStyle = fills[sid] || '#1a1d21';
         s.fillRect(x, top, cellPx + 0.6, cellPx + 0.6);
         if (secs[sid] && secs[sid].kind === 'door') doorCells.push([x, top, sid]);
+        else if (secs[sid] && secs[sid].kind === 'pool') poolCells.push([x, top, sid]);
       }
     }
 
@@ -330,6 +364,28 @@ export class MapView {
       s.fillStyle = g;
       s.fillRect(cx - rw / 2, cy - rh / 2, rw, rh);
       s.restore();
+    }
+
+    // ── hazard pools: glowing liquid core per cell + dark inner rim ──
+    if (poolCells.length) {
+      const rim = Math.max(1, Math.min(1.6, cellPx * 0.09));
+      const rimOn = cellPx >= 5;
+      for (const [x, top, sid] of poolCells) {
+        const look = poolFills[sid] || poolLook(secs[sid] || {}, sid);
+        const cx = x + cellPx / 2;
+        const cy = top + cellPx / 2;
+        const rad = Math.max(2.5, cellPx * 0.74);
+        const g = s.createRadialGradient(cx, cy, 0, cx, cy, rad);
+        g.addColorStop(0, look.core);
+        g.addColorStop(1, look.fill);
+        s.fillStyle = g;
+        s.fillRect(x, top, cellPx + 0.4, cellPx + 0.4);
+        if (rimOn) {
+          s.strokeStyle = look.rim;
+          s.lineWidth = rim;
+          s.strokeRect(x + rim / 2, top + rim / 2, cellPx - rim, cellPx - rim);
+        }
+      }
     }
 
     // ── door cells: hazard / lock-color hatching ──

@@ -103,6 +103,7 @@ export function themeNames(game = 'doom2') {
       textures.add(look.trim);
       flats.add(look.floor);
       flats.add(look.ceiling);
+      if (look.pool) flats.add(look.pool.flat);
     }
     textures.add(def.doorFace);
     textures.add(def.exitTex);

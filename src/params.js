@@ -40,9 +40,25 @@ export const MONSTER_LEVELS = [
   { id: 'high', name: 'High' },
 ];
 
+function episodeSlots(episodes) {
+  const out = [];
+  for (let e = 1; e <= episodes; e++) {
+    for (let m = 1; m <= 9; m++) out.push(`E${e}M${m}`);
+  }
+  return out;
+}
+
+/** Valid map slots per game, canonical order. */
+export const SLOTS = {
+  doom1: episodeSlots(3),
+  doom2: Array.from({ length: 32 }, (_, i) => `MAP${String(i + 1).padStart(2, '0')}`),
+  ultimate: episodeSlots(4),
+};
+
 export const DEFAULT_PARAMS = {
   seed: 123456,
   game: 'doom2',
+  slot: 'auto',
   theme: 'tech',
   size: 'medium',
   monsters: 'medium',
@@ -57,7 +73,8 @@ export const DEFAULT_PARAMS = {
  * doom.wad + freedoom1.wad for doom1/ultimate.
  *
  * Hazard specials (vanilla): 5 = 10 hp/s (lava/hellslime), 7 = 5 hp/s
- * (nukage/slime). Only liquid floor looks carry a hazard.
+ * (nukage/slime). Only pool looks carry a `pool: { flat, special }`; the room
+ * itself keeps a safe floor and the pool is carved as a sunken interior sector.
  */
 export const THEME_DEFS = [
   {
@@ -84,7 +101,7 @@ export const THEME_DEFS = [
     corridorCeiling: 112,
     corridor: { wall: 'METAL1', floor: 'FLOOR4_1', ceiling: 'CEIL3_1', trim: 'SUPPORT3', light: [112, 176] },
     rooms: [
-      { id: 'nukage', name: 'Nukage Vat', wall: 'NUKEDGE1', floor: 'NUKAGE3', ceiling: 'CEIL3_1', trim: 'NUKEDGE1', light: [144, 192], ceil: [112, 160], hazard: { special: 7 } },
+      { id: 'nukage', name: 'Nukage Vat', wall: 'NUKEDGE1', floor: 'FLOOR4_1', ceiling: 'CEIL3_1', trim: 'NUKEDGE1', light: [144, 192], ceil: [112, 160], pool: { flat: 'NUKAGE3', special: 7 } },
       { id: 'pipes', name: 'Pipe Gallery', wall: 'PIPEWAL1', floor: 'FLOOR4_1', ceiling: 'CEIL5_2', trim: 'METAL1', light: [112, 176], ceil: [112, 176] },
       { id: 'refinery', name: 'Refinery Floor', wall: 'NUKE24', floor: 'FLOOR4_8', ceiling: 'CEIL3_1', trim: 'SUPPORT3', light: [112, 176], ceil: [112, 160] },
       { id: 'tank', name: 'Storage Tank', wall: 'BRNSMAL1', floor: 'FLOOR4_6', ceiling: 'FLAT14', trim: 'SUPPORT3', light: [128, 192], ceil: [120, 184] },
@@ -92,7 +109,7 @@ export const THEME_DEFS = [
     classic: {
       corridor: { wall: 'METAL1', floor: 'FLOOR4_1', ceiling: 'CEIL3_1', trim: 'SUPPORT3', light: [112, 176] },
       rooms: [
-        { id: 'nukage', name: 'Nukage Vat', wall: 'NUKEDGE1', floor: 'NUKAGE3', ceiling: 'CEIL3_1', trim: 'NUKEDGE1', light: [144, 192], ceil: [112, 160], hazard: { special: 7 } },
+        { id: 'nukage', name: 'Nukage Vat', wall: 'NUKEDGE1', floor: 'FLOOR4_1', ceiling: 'CEIL3_1', trim: 'NUKEDGE1', light: [144, 192], ceil: [112, 160], pool: { flat: 'NUKAGE3', special: 7 } },
         { id: 'pipes', name: 'Pipe Gallery', wall: 'PIPE1', floor: 'FLOOR4_1', ceiling: 'CEIL5_2', trim: 'METAL1', light: [112, 176], ceil: [112, 176] },
         { id: 'refinery', name: 'Refinery Floor', wall: 'NUKE24', floor: 'FLOOR4_8', ceiling: 'CEIL3_1', trim: 'SUPPORT3', light: [112, 176], ceil: [112, 160] },
         { id: 'tank', name: 'Storage Tank', wall: 'BRNSMAL1', floor: 'FLOOR4_6', ceiling: 'FLAT14', trim: 'SUPPORT3', light: [128, 192], ceil: [120, 184] },
@@ -157,7 +174,7 @@ export const THEME_DEFS = [
     corridorCeiling: 112,
     corridor: { wall: 'SLADWALL', floor: 'FLAT5_4', ceiling: 'CEIL4_1', trim: 'SKINEDGE', light: [96, 160] },
     rooms: [
-      { id: 'lava', name: 'Lava Pit', wall: 'SP_HOT1', floor: 'LAVA1', ceiling: 'CEIL4_1', trim: 'SKINEDGE', light: [112, 160], ceil: [112, 160], hazard: { special: 5 } },
+      { id: 'lava', name: 'Lava Pit', wall: 'SP_HOT1', floor: 'FLOOR5_1', ceiling: 'CEIL4_1', trim: 'SKINEDGE', light: [112, 160], ceil: [112, 160], pool: { flat: 'LAVA1', special: 5 } },
       { id: 'skin', name: 'Skin Chamber', wall: 'SKIN2', floor: 'FLAT5_4', ceiling: 'FLAT23', trim: 'SKINEDGE', light: [96, 160], ceil: [112, 176] },
       { id: 'slad', name: 'Slad Hall', wall: 'SLADPOIS', floor: 'FLAT10', ceiling: 'CEIL3_3', trim: 'SKINEDGE', light: [96, 160], ceil: [112, 160] },
       { id: 'bloodrock', name: 'Blood Rock', wall: 'ROCK1', floor: 'BLOOD1', ceiling: 'RROCK05', trim: 'ROCK1', light: [96, 160], ceil: [112, 176] },
@@ -165,7 +182,7 @@ export const THEME_DEFS = [
     classic: {
       exitTex: 'SW1SKIN',
       rooms: [
-        { id: 'lava', name: 'Lava Pit', wall: 'SP_HOT1', floor: 'LAVA1', ceiling: 'CEIL4_1', trim: 'SKINEDGE', light: [112, 160], ceil: [112, 160], hazard: { special: 5 } },
+        { id: 'lava', name: 'Lava Pit', wall: 'SP_HOT1', floor: 'FLOOR5_1', ceiling: 'CEIL4_1', trim: 'SKINEDGE', light: [112, 160], ceil: [112, 160], pool: { flat: 'LAVA1', special: 5 } },
         { id: 'skin', name: 'Skin Chamber', wall: 'SKIN2', floor: 'FLAT5_4', ceiling: 'FLAT23', trim: 'SKINEDGE', light: [96, 160], ceil: [112, 176] },
         { id: 'slad', name: 'Slad Hall', wall: 'SLADRIP1', floor: 'FLAT10', ceiling: 'CEIL3_3', trim: 'SKINEDGE', light: [96, 160], ceil: [112, 160] },
         { id: 'bloodrock', name: 'Blood Rock', wall: 'ROCKRED1', floor: 'BLOOD1', ceiling: 'FLAT23', trim: 'ROCKRED1', light: [96, 160], ceil: [112, 176] },
@@ -315,6 +332,13 @@ function normalizeEnum(value, list, fallback) {
   return fallback;
 }
 
+function normalizeSlot(value, game) {
+  if (typeof value !== 'string') return 'auto';
+  const v = value.trim().toUpperCase();
+  if (v === '' || v === 'AUTO') return 'auto';
+  return SLOTS[game] && SLOTS[game].includes(v) ? v : 'auto';
+}
+
 function normalizeBool(value, fallback) {
   if (typeof value === 'boolean') return value;
   if (typeof value === 'number') return value !== 0;
@@ -330,9 +354,11 @@ function normalizeBool(value, fallback) {
 export function normalizeParams(input) {
   const src = input && typeof input === 'object' ? input : {};
   const hasSeed = src.seed !== undefined && src.seed !== null;
+  const game = normalizeEnum(src.game, GAMES, DEFAULT_PARAMS.game);
   return {
     seed: hasSeed ? normalizeSeed(src.seed) : DEFAULT_PARAMS.seed,
-    game: normalizeEnum(src.game, GAMES, DEFAULT_PARAMS.game),
+    game,
+    slot: normalizeSlot(src.slot, game),
     theme: normalizeEnum(src.theme, THEMES, DEFAULT_PARAMS.theme),
     size: normalizeEnum(src.size, SIZES, DEFAULT_PARAMS.size),
     monsters: normalizeEnum(src.monsters, MONSTER_LEVELS, DEFAULT_PARAMS.monsters),

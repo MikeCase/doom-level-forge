@@ -6,6 +6,7 @@ import {
   SIZES,
   MONSTER_LEVELS,
   GAMES,
+  SLOTS,
   DEFAULT_PARAMS,
   normalizeParams,
   getThemeDef,
@@ -21,7 +22,7 @@ import { serializeLevel } from './wad.js';
 import { buildNodes } from './zdbsp.js';
 import { checkModel } from './validate.js';
 
-export { THEMES, SIZES, MONSTER_LEVELS, GAMES, DEFAULT_PARAMS, normalizeParams };
+export { THEMES, SIZES, MONSTER_LEVELS, GAMES, SLOTS, DEFAULT_PARAMS, normalizeParams };
 
 function deriveSeed(p) {
   return hashString(
@@ -60,7 +61,7 @@ function buildModel(p) {
   const theme = { id: themeDef.id, name: themeDef.name, blurb: themeDef.blurb };
   const model = {
     params: p,
-    mapName: pickMapName(p.seed, p.game),
+    mapName: p.slot !== 'auto' ? p.slot : pickMapName(p.seed, p.game),
     game: { id: gameDef.id, name: gameDef.name, iwad: gameDef.iwad },
     theme,
     seed: p.seed,

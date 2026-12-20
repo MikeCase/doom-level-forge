@@ -26,6 +26,8 @@ const els = {
   coreText: $('core-text'),
   brandSub: $('brand-sub'),
   gameGroup: $('game-group'),
+  slotSelect: $('slot-select'),
+  slotChip: $('slot-chip'),
   gameBlurb: $('game-blurb'),
   consoleSlot: $('console-slot'),
   sbSlot: $('sb-slot'),
@@ -62,6 +64,18 @@ const FALLBACK_GAMES = [
 ];
 /* Short support text shown under each target option */
 const GAME_HINTS = { doom2: 'MAP01–32', doom1: 'E1–E3', ultimate: 'E1–E4' };
+
+/* Canonical map slots per game — used if the generator build lacks the SLOTS export */
+const epsSlots = (episodes) => {
+  const out = [];
+  for (let e = 1; e <= episodes; e++) for (let m = 1; m <= 9; m++) out.push(`E${e}M${m}`);
+  return out;
+};
+const FALLBACK_SLOTS = {
+  doom1: epsSlots(3),
+  doom2: Array.from({ length: 32 }, (_, i) => `MAP${String(i + 1).padStart(2, '0')}`),
+  ultimate: epsSlots(4),
+};
 
 /* `-warp` arguments for a slot: MAP07 → "07", E2M4 → "2 4" */
 function warpArgs(slot) {
@@ -133,6 +147,7 @@ function start(g) {
   const SIZES = Array.isArray(g.SIZES) ? g.SIZES : [];
   const MONSTER_LEVELS = Array.isArray(g.MONSTER_LEVELS) ? g.MONSTER_LEVELS : [];
   const GAMES = Array.isArray(g.GAMES) && g.GAMES.length ? g.GAMES : FALLBACK_GAMES;
+  const SLOTS = g.SLOTS && typeof g.SLOTS === 'object' ? g.SLOTS : FALLBACK_SLOTS;
   const DEFAULTS = g.DEFAULT_PARAMS || {};
   const normalizeParams = g.normalizeParams;
   const generateLevel = g.generateLevel;
@@ -140,6 +155,7 @@ function start(g) {
 
   /* ── state ────────────────────────────────────────────────────────── */
   let params = normalizeParams({ ...DEFAULTS, ...readQuery() });
+  params.slot = coerceSlot(params.slot, params.game);
   let level = null;
   let busy = false;
   let seedTimer = 0;
@@ -152,6 +168,61 @@ function start(g) {
   function applyLayout(info) {
     els.scaleFill.style.setProperty('--sb', `${info.barPx.toFixed(1)}px`);
     els.scaleLabel.textContent = `${info.barUnits} u`;
+  }
+
+  /* ── map slot helpers ─────────────────────────────────────────────── */
+  function slotsFor(gameId) {
+    const list = SLOTS[gameId];
+    return Array.isArray(list) && list.length ? list : (FALLBACK_SLOTS[gameId] || []);
+  }
+
+  // "auto", empty, or a slot that is not valid for this game → 'auto'; otherwise the canonical slot name
+  function coerceSlot(value, gameId) {
+    if (typeof value !== 'string') return 'auto';
+    const raw = value.trim().toLowerCase();
+    if (!raw || raw === 'auto') return 'auto';
+    const hit = slotsFor(gameId).find((sl) => String(sl).toLowerCase() === raw);
+    return hit || 'auto';
+  }
+
+  // Fill the picker for a game: "Auto (seeded)" first, then SLOTS[game] in canonical order
+  function fillSlotOptions(gameId) {
+    const sel = els.slotSelect;
+    if (!sel) return;
+    const list = slotsFor(gameId);
+    const frag = document.createDocumentFragment();
+    const auto = document.createElement('option');
+    auto.value = 'auto';
+    auto.textContent = 'Auto (seeded)';
+    frag.append(auto);
+    const episodic = list.some((sl) => /^E\dM\d$/i.test(sl));
+    if (episodic) {
+      let group = null;
+      let episode = -1;
+      for (const sl of list) {
+        const m = /^E(\d)M(\d)$/i.exec(sl);
+        const ep = m ? Number(m[1]) : 0;
+        if (!group || ep !== episode) {
+          group = document.createElement('optgroup');
+          group.label = `Episode ${ep}`;
+          frag.append(group);
+          episode = ep;
+        }
+        const opt = document.createElement('option');
+        opt.value = sl;
+        opt.textContent = sl;
+        group.append(opt);
+      }
+    } else {
+      for (const sl of list) {
+        const opt = document.createElement('option');
+        opt.value = sl;
+        opt.textContent = sl;
+        frag.append(opt);
+      }
+    }
+    sel.replaceChildren(frag);
+    sel.dataset.game = gameId;
   }
 
   /* ── build controls from the generator's own option lists ─────────── */
@@ -253,6 +324,7 @@ function start(g) {
       const q = new URLSearchParams(window.location.search);
       if (q.has('seed')) out.seed = q.get('seed');
       if (q.has('game')) out.game = q.get('game');
+      if (q.has('slot')) out.slot = q.get('slot');
       if (q.has('theme')) out.theme = q.get('theme');
       if (q.has('size')) out.size = q.get('size');
       if (q.has('monsters')) out.monsters = q.get('monsters');
@@ -269,6 +341,7 @@ function start(g) {
       const q = new URLSearchParams();
       q.set('seed', String(params.seed));
       q.set('game', params.game || 'doom2');
+      if ((params.slot || 'auto') !== 'auto') q.set('slot', String(params.slot).toLowerCase());
       q.set('theme', params.theme);
       q.set('size', params.size);
       q.set('monsters', params.monsters);
@@ -280,8 +353,8 @@ function start(g) {
   }
 
   const sameParams = (a, b) =>
-    a.seed === b.seed && (a.game || 'doom2') === (b.game || 'doom2') && a.theme === b.theme &&
-    a.size === b.size && a.monsters === b.monsters && a.keys === b.keys;
+    a.seed === b.seed && (a.game || 'doom2') === (b.game || 'doom2') && (a.slot || 'auto') === (b.slot || 'auto') &&
+    a.theme === b.theme && a.size === b.size && a.monsters === b.monsters && a.keys === b.keys;
 
   /* ── build status line + "load it" hint ───────────────────────────── */
   function setStatus(text, kind) {
@@ -300,7 +373,7 @@ function start(g) {
   }
 
   function sigOf(p) {
-    return [p.seed, p.game || 'doom2', p.theme, p.size, p.monsters, p.keys ? 1 : 0].join('|');
+    return [p.seed, p.game || 'doom2', p.slot || 'auto', p.theme, p.size, p.monsters, p.keys ? 1 : 0].join('|');
   }
 
   // Idle line: which IWAD the .WAD is built for, plus a concrete launch hint for this slot
@@ -342,6 +415,7 @@ function start(g) {
     try {
       level = generateLevel(params);
       params = normalizeParams(level.params || params);
+      params.slot = coerceSlot(params.slot, params.game);
       hideFallback();
       render();
     } catch (err) {
@@ -355,6 +429,7 @@ function start(g) {
 
   function apply(patch) {
     const next = normalizeParams({ ...params, ...patch });
+    next.slot = coerceSlot(next.slot, next.game);
     if (sameParams(next, params)) {
       syncControls();
       return;
@@ -378,6 +453,12 @@ function start(g) {
     if (document.activeElement !== els.seedInput) els.seedInput.value = String(params.seed);
     els.seedInput.removeAttribute('aria-invalid');
     for (const r of els.gameGroup.querySelectorAll('input[name="game"]')) r.checked = r.value === (params.game || 'doom2');
+    if (els.slotSelect) {
+      const gameId = params.game || 'doom2';
+      if (els.slotSelect.dataset.game !== gameId) fillSlotOptions(gameId);
+      els.slotSelect.value = params.slot || 'auto';
+      if (els.slotSelect.value !== (params.slot || 'auto')) els.slotSelect.value = 'auto';
+    }
     for (const r of els.form.querySelectorAll('input[name="theme"]')) r.checked = r.value === params.theme;
     for (const r of els.form.querySelectorAll('input[name="size"]')) r.checked = r.value === params.size;
     for (const r of els.form.querySelectorAll('input[name="monsters"]')) r.checked = r.value === params.monsters;
@@ -414,6 +495,14 @@ function start(g) {
     els.tagSize.textContent = `${grid.width}×${grid.height}`;
     els.tagMonsters.textContent = monsterOpt ? monsterOpt.name : params.monsters;
     els.consoleSlot.textContent = slot;
+    const slotMode = params.slot && params.slot !== 'auto' ? 'fixed' : 'auto';
+    if (els.slotChip) {
+      els.slotChip.textContent = slot;
+      els.slotChip.dataset.mode = slotMode;
+      els.slotChip.title = slotMode === 'fixed'
+        ? `Replaces ${slot} exactly`
+        : `Auto: seed ${params.seed} picks ${slot} for ${game.name}`;
+    }
     els.sbSlot.textContent = slot;
     els.sbGame.textContent = game.name;
     els.ovDims.textContent = `${slot} · ${grid.width} × ${grid.height} cells · ${mapW} × ${mapH} u`;
@@ -479,6 +568,8 @@ function start(g) {
     const t = e.target;
     if (t && t.name === 'game' && t.checked) apply({ game: t.value });
   });
+
+  els.slotSelect.addEventListener('change', () => apply({ slot: els.slotSelect.value }));
 
   els.form.addEventListener('change', (e) => {
     const t = e.target;

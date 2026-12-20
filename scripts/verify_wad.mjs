@@ -43,9 +43,14 @@ function buildCases() {
   const seeds = [1234, 42, 987654321, 7, 101, 555, 2024, 31337, 8080, 9001, 77, 6006];
   const cases = [];
   let idx = 0;
+  const explicitSlots = {
+    doom1: ['E2M4', 'E3M9'],
+    doom2: ['MAP07', 'MAP32'],
+    ultimate: ['E4M1', 'E4M9'],
+  };
   for (const game of GAMES.map((g) => g.id)) {
-    // 12 cases per game: covers all themes, all sizes, all monster levels,
-    // both keys values and 12 distinct seeds per target.
+    // 12 auto-slot cases per game: covers all themes, all sizes, all monster
+    // levels, both keys values and 12 distinct seeds per target.
     for (let j = 0; j < 12; j++) {
       const theme = themes[j % themes.length];
       const size = sizes[j % sizes.length];
@@ -55,6 +60,19 @@ function buildCases() {
       cases.push({
         name: `${game}-${String(j).padStart(2, '0')}-${theme}-${size}-${monsters}-${keys ? 'keys' : 'nokeys'}-s${seed}`,
         params: { seed, game, theme, size, monsters, keys },
+      });
+      idx++;
+    }
+    // Explicit-slot cases (mid + extreme slots per game).
+    for (const slot of explicitSlots[game]) {
+      const theme = themes[idx % themes.length];
+      const size = sizes[idx % sizes.length];
+      const monsters = levels[idx % levels.length];
+      const keys = idx % 2 === 0;
+      const seed = 4242 + idx;
+      cases.push({
+        name: `${game}-${slot}-${theme}-${size}-${monsters}-${keys ? 'keys' : 'nokeys'}-s${seed}`,
+        params: { seed, game, slot, theme, size, monsters, keys },
       });
       idx++;
     }

@@ -718,15 +718,11 @@ export function planLayout(rng, params, sizeDef, themeDef) {
   }
   const doorBySector = new Map();
   for (const d of doorPlan) doorBySector.set(d.sectorId, d);
-  const totalSectors = firstDoorSector + doorPlan.length;
 
   // --- Sector definitions from curated theme looks.
   // Every corridor sector shares the single corridor look. Rooms cycle
   // through the curated room looks (good spread); start/exit rooms are
-  // reassigned to a safe look if the cycle would give them a hazard look.
-  const sectorDefs = new Array(totalSectors);
-  const sectorTrim = new Array(totalSectors).fill(themeDef.corridor.trim);
-  const sectorWall = new Array(totalSectors).fill(themeDef.corridor.wall);
+  // reassigned to a safe (non-pool) look if the cycle would give them a pool.
   const corridorLook = themeDef.corridor;
   const corridorFloorFlat = corridorLook.floor;
   const corridorCeilingFlat = corridorLook.ceiling;
@@ -735,20 +731,63 @@ export function planLayout(rng, params, sizeDef, themeDef) {
 
   const lookList = themeDef.rooms;
   const lookOrder = rng.shuffle(lookList.map((_, i) => i));
-  const safeLookIdx = lookList.map((l, i) => (l.hazard ? -1 : i)).filter((i) => i >= 0);
+  const safeLookIdx = lookList.map((l, i) => (l.pool ? -1 : i)).filter((i) => i >= 0);
   const lookUseCount = new Array(lookList.length).fill(0);
   const roomLookIdx = new Array(rooms.length).fill(0);
   if (safeLookIdx.length === 0) return null;
   for (const r of rooms) {
     let li = lookOrder[r.id % lookList.length];
-    if (lookList[li].hazard && (r.id === startRoom || r.id === exitRoom)) {
+    if (lookList[li].pool && (r.id === startRoom || r.id === exitRoom)) {
       // Reassign deterministically to the least-used safe look.
       li = safeLookIdx.reduce((best, cur) => (lookUseCount[cur] < lookUseCount[best] ? cur : best), safeLookIdx[0]);
     }
     roomLookIdx[r.id] = li;
     lookUseCount[li]++;
   }
-  const hazardRooms = [];
+
+  // --- Sunken hazard pools: small rectangles strictly inside pool-look
+  // rooms, leaving a >= 1-cell safe ring on every side.
+  const poolRooms = [];
+  let nextSectorId = firstDoorSector + doorPlan.length;
+  for (const r of rooms) {
+    const look = lookList[roomLookIdx[r.id]];
+    if (!look.pool) continue;
+    const iw = r.gw - 2; // interior cells after the 1-cell safe ring
+    const ih = r.gh - 2;
+    if (iw < 1 || ih < 1) return null;
+    // Scaled to the room: 3-wide room (interior 1) gets 1x1; larger rooms
+    // get 2..3 cells per side (clamped to the interior).
+    const pw = iw <= 1 ? 1 : rng.int(Math.min(2, iw), Math.min(3, iw));
+    const ph = ih <= 1 ? 1 : rng.int(Math.min(2, ih), Math.min(3, ih));
+    const px = r.gx + 1 + rng.int(0, iw - pw);
+    const py = r.gy + 1 + rng.int(0, ih - ph);
+    const sectorId = nextSectorId++;
+    const poolCells = [];
+    for (let y = py; y < py + ph; y++) {
+      for (let x = px; x < px + pw; x++) {
+        const idx = y * W + x;
+        cells[idx] = sectorId;
+        poolCells.push(idx);
+      }
+    }
+    poolRooms.push({
+      roomId: r.id,
+      sectorId,
+      flat: look.pool.flat,
+      special: look.pool.special,
+      gx: px,
+      gy: py,
+      gw: pw,
+      gh: ph,
+      cells: poolCells,
+      lookId: look.id,
+    });
+  }
+  const totalSectors = nextSectorId;
+
+  const sectorDefs = new Array(totalSectors);
+  const sectorTrim = new Array(totalSectors).fill(themeDef.corridor.trim);
+  const sectorWall = new Array(totalSectors).fill(themeDef.corridor.wall);
 
   for (const r of rooms) {
     const look = lookList[roomLookIdx[r.id]];
@@ -760,7 +799,6 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     ceiling = Math.min(320, Math.max(96, ceiling));
     if (ceiling < floor + 96) ceiling = floor + 96;
     const light = Math.round(rng.int(look.light[0], look.light[1]) / 8) * 8;
-    const hazard = look.hazard || null;
     sectorDefs[r.id] = {
       id: r.id,
       floor,
@@ -768,13 +806,28 @@ export function planLayout(rng, params, sizeDef, themeDef) {
       floorFlat: look.floor,
       ceilingFlat: look.ceiling,
       light: Math.max(96, Math.min(240, light)),
-      special: hazard ? hazard.special : 0,
+      special: 0,
       tag: 0,
       kind: r.id === exitRoom ? 'exit' : 'room',
     };
     sectorTrim[r.id] = look.trim;
     sectorWall[r.id] = look.wall;
-    if (hazard) hazardRooms.push({ roomId: r.id, special: hazard.special, lookId: look.id });
+  }
+  for (const pr of poolRooms) {
+    const roomSec = sectorDefs[pr.roomId];
+    sectorDefs[pr.sectorId] = {
+      id: pr.sectorId,
+      floor: roomSec.floor - 16,
+      ceiling: roomSec.ceiling,
+      floorFlat: pr.flat,
+      ceilingFlat: roomSec.ceilingFlat,
+      light: roomSec.light,
+      special: pr.special,
+      tag: 0,
+      kind: 'pool',
+    };
+    sectorTrim[pr.sectorId] = sectorTrim[pr.roomId];
+    sectorWall[pr.sectorId] = sectorWall[pr.roomId];
   }
   for (let ci = 0; ci < comps.length; ci++) {
     const sid = compSectorIds[ci];
@@ -806,6 +859,12 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     };
     sectorTrim[d.sectorId] = corridorLook.trim;
     sectorWall[d.sectorId] = corridorLook.wall;
+  }
+
+  // Placement cells per room exclude sunken pool cells: keys, suits and all
+  // things may only spawn on the safe room ring.
+  for (const r of rooms) {
+    roomCells[r.id] = roomCells[r.id].filter((c) => cells[c] === r.id);
   }
 
   // --- Start position & angle (facing exit).
@@ -846,7 +905,7 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     sectorTrim,
     sectorWall,
     roomLookIdx,
-    hazardRooms,
+    poolRooms,
     doorBySector,
     doors: doorPlan,
     keysPlan,

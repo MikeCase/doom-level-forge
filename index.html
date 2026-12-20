@@ -118,6 +118,10 @@
               <span>Locked door</span>
             </li>
             <li class="legend-item">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2.5 2.5h11l-11 11z" fill="#8ad04e" stroke="#0c0807" stroke-width="1.2" stroke-linejoin="round"/><path d="M13.5 2.5v11h-11z" fill="#f2692e" stroke="#0c0807" stroke-width="1.2" stroke-linejoin="round"/></svg>
+              <span>Hazard pool</span>
+            </li>
+            <li class="legend-item">
               <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="none" stroke="#e2432c" stroke-width="1.8"/><path d="M8 4.9 11.1 8 8 11.1 4.9 8z" fill="#e2432c"/></svg>
               <span>Exit switch</span>
             </li>
@@ -146,22 +150,36 @@
             </fieldset>
 
             <fieldset class="field">
-              <legend class="field-label"><span class="idx" aria-hidden="true">II</span>Theme</legend>
+              <legend class="field-label"><span class="idx" aria-hidden="true">II</span>Map slot</legend>
+              <div class="slot-row">
+                <label class="sr-only" for="slot-select">Map slot: Auto (seeded) or a specific level of the target game</label>
+                <span class="select-wrap">
+                  <select class="slot-select" id="slot-select" name="slot" title="Auto lets the seed pick the level; choosing a slot replaces exactly that level">
+                    <option value="auto">Auto (seeded)</option>
+                  </select>
+                  <svg class="select-caret" viewBox="0 0 12 8" width="11" height="7" aria-hidden="true" focusable="false"><path d="M1 1.5 6 6.5 11 1.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/></svg>
+                </span>
+                <output class="slot-chip" id="slot-chip" for="slot-select" title="Resolved map slot">MAP01</output>
+              </div>
+            </fieldset>
+
+            <fieldset class="field">
+              <legend class="field-label"><span class="idx" aria-hidden="true">III</span>Theme</legend>
               <div class="theme-list" id="theme-list"></div>
             </fieldset>
 
             <fieldset class="field">
-              <legend class="field-label"><span class="idx" aria-hidden="true">III</span>Size</legend>
+              <legend class="field-label"><span class="idx" aria-hidden="true">IV</span>Size</legend>
               <div class="seg" id="size-group"></div>
             </fieldset>
 
             <fieldset class="field">
-              <legend class="field-label"><span class="idx" aria-hidden="true">IV</span>Monsters</legend>
+              <legend class="field-label"><span class="idx" aria-hidden="true">V</span>Monsters</legend>
               <div class="seg" id="monster-group"></div>
             </fieldset>
 
             <fieldset class="field">
-              <legend class="field-label"><span class="idx" aria-hidden="true">V</span>Locked doors</legend>
+              <legend class="field-label"><span class="idx" aria-hidden="true">VI</span>Locked doors</legend>
               <label class="switch-row" for="keys-input">
                 <span class="switch-text">
                   <span class="switch-title">Keycard locks</span>

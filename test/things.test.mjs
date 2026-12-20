@@ -20,9 +20,15 @@ function roomAtPoint(m, x, y) {
   const gx = Math.floor((x - m.bounds.minX) / m.cellSize);
   const gy = Math.floor((y - m.bounds.minY) / m.cellSize);
   if (gx < 0 || gy < 0 || gx >= m.grid.width || gy >= m.grid.height) return null;
-  const sec = m.grid.cells[gy * m.grid.width + gx];
-  return m.rooms.find((r) => r.sectorId === sec) || null;
+  return (
+    m.rooms.find(
+      (r) => gx >= r.gx && gx < r.gx + r.gw && gy >= r.gy && gy < r.gy + r.gh
+    ) || null
+  );
 }
+
+const UPGRADE_KINDS = new Set(['weapon', 'ammo', 'health', 'armor', 'item']);
+const isUpgradePickup = (t) => UPGRADE_KINDS.has(t.kind) && t.type !== 2024;
 
 function checkThings(m, label) {
   const playerThings = m.things.filter((t) => t.type === 1);
@@ -47,6 +53,17 @@ function checkThings(m, label) {
     const room = roomAtPoint(m, t.x, t.y);
     assert.ok(room, `thing ${t.label} not inside a room (${t.x},${t.y})`);
     assert.equal(m.sectors[room.sectorId].kind === 'room' || m.sectors[room.sectorId].kind === 'exit', true);
+    const cgx = Math.floor((t.x - m.bounds.minX) / m.cellSize);
+    const cgy = Math.floor((t.y - m.bounds.minY) / m.cellSize);
+    const cellSec = m.grid.cells[cgy * m.grid.width + cgx];
+    const cellKind = m.sectors[cellSec].kind;
+    if (cellKind === 'pool') {
+      // Only upgrade pickups may sit in sunken pools; never suit/keys/player/
+      // monsters/decor (decor only appears in rooms, players/monsters elsewhere).
+      assert.ok(isUpgradePickup(t), `thing ${t.label} (${t.kind}/${t.type}) on pool cell`);
+    } else {
+      assert.ok(cellKind === 'room' || cellKind === 'exit', `thing ${t.label} on ${cellKind} cell`);
+    }
     const minX = m.bounds.minX + room.gx * m.cellSize;
     const maxX = minX + room.gw * m.cellSize;
     const minY = m.bounds.minY + room.gy * m.cellSize;
@@ -85,6 +102,22 @@ function checkThings(m, label) {
     } else {
       assert.equal(t.keyColor, null, `keyColor on non-key ${t.label}`);
     }
+  }
+  // Every pool holds at least one upgrade reward; only upgrade pickups (and
+  // not the suit) occupy pool cells.
+  const poolIds = new Set(m.sectors.filter((s) => s.kind === 'pool').map((s) => s.id));
+  const rewardByPool = new Map();
+  for (const t of m.things) {
+    const gx = Math.floor((t.x - m.bounds.minX) / m.cellSize);
+    const gy = Math.floor((t.y - m.bounds.minY) / m.cellSize);
+    const cellSec = m.grid.cells[gy * m.grid.width + gx];
+    if (poolIds.has(cellSec)) {
+      assert.ok(isUpgradePickup(t), `pool thing ${t.label} is not an upgrade pickup`);
+      rewardByPool.set(cellSec, (rewardByPool.get(cellSec) || 0) + 1);
+    }
+  }
+  for (const sid of poolIds) {
+    assert.ok((rewardByPool.get(sid) || 0) >= 1, `pool sector ${sid} has no reward pickup`);
   }
 }
 

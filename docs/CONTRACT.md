@@ -35,9 +35,10 @@ export const THEMES = [{ id, name, blurb }, ...];      // ids: tech, toxic, bric
 export const SIZES = [{ id, name }, ...];              // ids: small, medium, large
 export const MONSTER_LEVELS = [{ id, name }, ...];     // ids: off, low, medium, high
 export const GAMES = [{ id, name, iwad, blurb }, ...]; // ids in release order: doom1, doom2, ultimate (default doom2)
-export const DEFAULT_PARAMS = { seed, game, theme, size, monsters, keys };
+export const SLOTS = { doom1: [...], doom2: [...], ultimate: [...] }; // valid map slots per game
+export const DEFAULT_PARAMS = { seed, game, slot, theme, size, monsters, keys }; // slot: "auto" default
 
-export function normalizeParams(input) -> { seed, game, theme, size, monsters, keys }
+export function normalizeParams(input) -> { seed, game, slot, theme, size, monsters, keys }
 export function generateLevel(params) -> LevelModel           // synchronous, pure, no DOM
 export async function compileWad(params) -> {
   wad: Uint8Array,          // final PWAD with ZDBSP-built nodes, ready to download
@@ -52,9 +53,15 @@ export async function compileWad(params) -> {
   - `doom2` — Doom II (and Freedoom Phase 2): map slots `MAP01`–`MAP32`, full Doom II bestiary/items.
   - `doom1` — Doom (1993), Episodes 1–3: map slots `E1M1`–`E3M9`, classic bestiary/items (no Doom II-only things).
   - `ultimate` — Ultimate Doom, Episodes 1–4: map slots `E1M1`–`E4M9`, classic bestiary/items (no Doom II-only things).
-  `mapName` is chosen deterministically from the seed within the game's slots (so a seed
-  yields a stable "Replaces E2M4"/"Replaces MAP07" slot). `game` participates in seed
-  derivation so every target yields a valid map of its own.
+  `mapName` is the game's map slot (`MAP01`–`MAP32`, `E1M1`–`E3M9`, `E1M1`–`E4M9`).
+  `slot` param: `"auto"` (default) → chosen deterministically from the seed within the
+  game's slots; or an explicit valid map name for that game (e.g. `"MAP07"`, `"E2M4"`) →
+  `mapName` is exactly that slot. `normalizeParams`: case-insensitive; `"auto"`/empty →
+  `"auto"`; a slot not valid for the normalized game → `"auto"`. `SLOTS[gameId]` lists the
+  valid slots in canonical order. `slot` must NOT affect layout/thing RNG (same
+  seed/game/theme/size/monsters/keys → identical geometry whatever the slot; only
+  `mapName`, WAD map marker and filename change). `game` participates in seed derivation so
+  every target yields a valid map of its own.
 - `keys`: boolean — locked keycard doors + matching keys, or none.
 - Unknown/invalid values are clamped to valid defaults (never throw for bad params).
 
@@ -62,7 +69,7 @@ export async function compileWad(params) -> {
 
 ```js
 {
-  params: { seed, game, theme, size, monsters, keys },
+  params: { seed, game, slot, theme, size, monsters, keys },
   mapName: "MAP01",                  // or "E1M1".."E4M9" per target game
   game: { id, name, iwad },          // e.g. { id:"doom2", name:"Doom II", iwad:"doom2.wad" }
   theme: { id, name, blurb },
@@ -88,7 +95,7 @@ export async function compileWad(params) -> {
   sidedefs: [{ sector, upper, lower, middle }],   // texture names, "-" = none
   sectors: [{
     id, floor, ceiling, floorFlat, ceilingFlat, light, special, tag,
-    kind,                   // "room" | "corridor" | "door" | "exit"
+    kind,                   // "room" | "pool" | "corridor" | "door" | "exit"
   }],
   things: [{
     x, y, angle, type, flags,
@@ -151,21 +158,35 @@ Anything the UI needs must be in the model above; the UI does not read internals
 - **Texture cohesion (curated looks, not random pools)**: a theme is a designed texturing
   scheme, not a bag of textures picked per wall. Each theme defines **one corridor look**
   (all corridor sectors share the same wall / floor / ceiling / trim) and **3–4 curated room
-  looks** — each look is a known-good Doom combination: wall texture (1 primary, optionally
-  a close sibling variant), floor flat, ceiling flat, trim/step texture, light range, and
-  optional hazard. Every wall of a room sector uses that room's single look (never a random
+  looks** — each look is a known-good Doom combination: wall texture (single primary),
+  floor flat, ceiling flat, trim/step texture, light range, and an optional hazard **pool**
+  (see Hazards). Every wall of a room sector uses that room's single look (never a random
   texture per wall segment); floor/ceiling flats and light come from the look too. Two-sided
   portal upper/lower textures use the adjoining look's trim deterministically and identically
   on both sidedefs (no per-line random pick). Door faces, lock faces, exit switch and
   `DOORTRAK` stay theme-wide. Classic (`doom1`/`ultimate`) overrides keep the same look
   concepts using classic-valid texture/flat names.
-- **Hazards (Doom lore)**: any sector whose floor flat is a damaging liquid (`NUKAGE*`,
-  `SLIME*`, `LAVA*`) MUST carry a damaging sector special — use only vanilla-known values:
-  `5` = 10 hp/s (hellslime/lava), `7` = 5 hp/s (nukage/slime) — never `0`; non-liquid flats
-  and all other sectors get `0` (or `9` secret), never unknown specials. Liquid rooms are a
-  deliberate curated hazard look (at most one liquid look per theme); the player start room,
-  exit room and all corridors are safe. Each hazard room gets a radiation shielding suit
-  pickup (thing 2024, verified in the target IWAD).
+- **Hazards (Doom lore) — sunken pools, never whole rooms**: no room, corridor, door or exit
+  is a liquid floor. At most one room look per theme (toxic: nukage, hell: lava) carries a
+  `pool`: a small rectangular **sunken pool** carved strictly inside the room interior,
+  leaving a ≥1-cell safe ring of the room's normal floor on every side (pool cells must not
+  touch the room boundary; pool dims fit the room, e.g. 1–3 cells per side). Pool cells form
+  their own sector `kind: "pool"` (same room, floor = room floor − 16 step, same ceiling/flat
+  light as room, floorFlat = liquid flat). Any sector whose floor flat is a damaging liquid
+  (`NUKAGE*`, `SLIME*`, `LAVA*`) MUST be a pool sector with a damaging special — only
+  vanilla values: `7` = 5 hp/s (nukage/slime), `5` = 10 hp/s (lava) — never `0`; rooms
+  (including their safe ring), corridors, doors and exits get special `0` and non-liquid
+  floors; no unknown specials. Start and exit rooms are never pool-look rooms; player
+  start, exit, keys, monsters and the radiation suit are never placed on pool cells.
+  **Pool rewards**: upgrade pickups (kinds `weapon`, `ammo`, `health`, `armor`, or
+  non-suit `item`) MAY be placed on pool cells — the suit makes looting them safe — and
+  every pool room must contain at least one such reward pickup inside its pool cells
+  (deterministic choice, e.g. from armor/health/weapon/ammo tiers appropriate to its
+  size). Each pool room gets one radiation shielding suit pickup (thing 2024, verified in
+  target IWAD) on its safe ring, so the pool is always optional/avoidable, and the suit
+  (`pw_ironfeet`, 60 s) fully protects against both special 7 (nukage) and special 5
+  (lava) while active. A thing on a pool cell is valid iff it is a weapon/ammo/health/
+  armor/reward-item pickup (never player, monster, key, radiation suit 2024, decor).
 - **Doors**: a door is a **1-cell-deep slice across the full 2-cell corridor width (128
   units × 64 deep)**, all slice cells in one door sector with `ceiling === floor`; the
   corridor cells on both sides of the slice belong to the same open corridor sector. Door
@@ -237,12 +258,17 @@ Anything the UI needs must be in the model above; the UI does not read internals
   external image assets needed. Avoid generic fonts (Inter/Arial/system default look).
 - Page: single screen workspace with the canvas preview dominant (maps are the star) +
   control panel: Seed field + reroll button, **Game** selector (3 targets from `GAMES`,
-  default Doom II — show the target map slot e.g. "Replaces E2M4"), Theme (5), Size (3),
-  Monsters (4), Locked doors toggle, Download .WAD button (uses `compileWad`, shows
-  busy/error states, downloads blob as `filename`). Live regeneration on change
+  default Doom II — show the target map slot e.g. "Replaces E2M4"), **Map slot** picker
+  (options = `Auto (seeded)` + `SLOTS[game]` in canonical order; selecting a slot sets
+  `params.slot` so the map replaces exactly that level; switching game when the chosen slot
+  is invalid for the new game resets the picker to Auto), Theme (5), Size (3), Monsters (4),
+  Locked doors toggle, Download .WAD button (uses `compileWad`, shows busy/error states,
+  downloads blob as `filename`). Live regeneration on change
   (debug-friendly, no reload). Stats readouts (target/map slot, rooms, sectors, monsters,
-  items, keys) and a compact legend for preview markers. Seed + game + other params are
-  reflected in the URL query and restored on load. Also show a short "how to play"
+  items, keys) and a compact legend for preview markers (include liquid/hazard pool in the
+  legend; tint `kind:"pool"` sectors clearly by hazard: green for special 7, ember/red for
+  special 5). Seed + game + slot + other params are reflected in the URL query and restored
+  on load (`slot` omitted or `auto` = Auto). Also show a short "how to play"
   compatibility line: which IWAD the downloaded PWAD is built for (from `level.game` /
   `GAMES`), e.g. load with `doom2.wad` or `freedoom2.wad -file <name>.wad -warp <slot>`.
   Preview: top-down automap/canvas from LevelModel (grid cells/sector fills + lights + walls

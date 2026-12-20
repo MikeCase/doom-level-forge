@@ -262,7 +262,11 @@ test('sectors are closed, referenced, sane; non-corridor sectors are contiguous'
       } else {
         assert.ok(s.floor < s.ceiling);
         assert.ok(s.ceiling >= 96 && s.ceiling <= 320, `ceiling ${s.ceiling}`);
-        assert.ok(s.floor >= -16 && s.floor <= 16, `floor ${s.floor}`);
+        if (s.kind === 'pool') {
+          assert.ok(s.floor >= -32 && s.floor <= 0, `pool floor ${s.floor}`);
+        } else {
+          assert.ok(s.floor >= -16 && s.floor <= 16, `floor ${s.floor}`);
+        }
       }
       assert.ok(s.light >= 96 && s.light <= 240, `light ${s.light}`);
     }

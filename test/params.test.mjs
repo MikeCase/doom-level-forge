@@ -41,8 +41,9 @@ test('public option lists match the contract ids', () => {
     assert.equal(typeof g.iwad, 'string');
     assert.ok(typeof g.blurb === 'string' && g.blurb.length > 0);
   }
-  assert.deepEqual(Object.keys(DEFAULT_PARAMS).sort(), ['game', 'keys', 'monsters', 'seed', 'size', 'theme']);
+  assert.deepEqual(Object.keys(DEFAULT_PARAMS).sort(), ['game', 'keys', 'monsters', 'seed', 'size', 'slot', 'theme']);
   assert.equal(DEFAULT_PARAMS.game, 'doom2');
+  assert.equal(DEFAULT_PARAMS.slot, 'auto');
   assert.ok(Number.isInteger(DEFAULT_PARAMS.seed));
   assert.equal(typeof DEFAULT_PARAMS.keys, 'boolean');
 });
@@ -103,6 +104,7 @@ test('generateLevel never throws for bad params and echoes normalized params', (
   assert.deepEqual(lvl.params, {
     seed: 123,
     game: DEFAULT_PARAMS.game,
+    slot: 'auto',
     theme: DEFAULT_PARAMS.theme,
     size: DEFAULT_PARAMS.size,
     monsters: DEFAULT_PARAMS.monsters,
