@@ -1,9 +1,15 @@
-// Layout planning: rooms, L-shaped corridors, doors, locks, keys, start/exit.
+// Layout planning: rooms, 2-cell-wide L-shaped corridor bands, 128-wide door
+// slices, locks, keys and start/exit.
 // Pure grid logic on the contract's cell convention:
 //   cell (gx, gy) -> index gy*width + gx, gy = 0 is the bottom (south) row.
 //   minX = -(width*cellSize)/2, minY = -(height*cellSize)/2.
+//
+// Corridors are 2-cell-wide (128 unit) axis-aligned bands that join with a
+// 2x2 overlap at bends. Each continuous corridor run is one sector. A door is
+// a 1-cell-deep, 2-cell-wide slice across a straight run, converted into its
+// own sector with ceiling === floor.
 
-import { SIZE_DEFS, MONSTER_RULES } from './params.js';
+import { MONSTER_RULES } from './params.js';
 
 export const CELL_SIZE = 64;
 export const LOCK_COLORS = ['blue', 'yellow', 'red'];
@@ -37,7 +43,7 @@ function tryPlaceRooms(rng, def) {
   for (let i = 0; i < count; i++) {
     let placed = null;
     for (let tries = 0; tries < 260; tries++) {
-      var gw, gh;
+      let gw, gh;
       if (tries < 120) {
         gw = rng.int(def.minDim, def.maxDim);
         gh = rng.int(def.minDim, def.maxDim);
@@ -67,71 +73,74 @@ function tryPlaceRooms(rng, def) {
 }
 
 /**
- * Compute valid L routes between two rooms.
- * Returns array of { cells: [idx...], kind: 'hv'|'vh' } where cells are corridor
- * cells only (cells inside the two endpoint rooms are excluded).
+ * Compute valid 2-cell-wide L corridor bands between two rooms.
+ * Each route is { cells: [idx...] } containing only empty (non-room) cells.
+ * Bands never overwrite room cells; they enter a room with their full 2-cell
+ * width and overlap 2x2 at the bend.
  */
-function lRoutesBetween(a, b, roomIdAt, W, H) {
+function bandRoutesBetween(a, b, roomIdAt, W, H) {
   const [ax, ay] = cellXY(a);
   const [bx, by] = cellXY(b);
   const aId = a.id;
   const bId = b.id;
   const routes = [];
-
-  function hThenV() {
-    const pts = [];
-    const sx = Math.sign(bx - ax);
-    for (let x = ax; ; x += sx) {
-      pts.push([x, ay]);
-      if (x === bx) break;
-    }
-    const sy = Math.sign(by - ay);
-    for (let y = ay + sy; sy !== 0 && y !== by + sy; y += sy) {
-      pts.push([bx, y]);
-    }
-    return pts;
-  }
-  function vThenH() {
-    const pts = [];
-    const sy = Math.sign(by - ay);
-    for (let y = ay; ; y += sy) {
-      pts.push([ax, y]);
-      if (y === by) break;
-    }
-    const sx = Math.sign(bx - ax);
-    for (let x = ax + sx; sx !== 0 && x !== bx + sx; x += sx) {
-      pts.push([x, by]);
-    }
-    return pts;
-  }
-
-  const variants = [
-    ['hv', hThenV()],
-    ['vh', vThenH()],
-  ];
   const seen = new Set();
-  for (const [kind, pts] of variants) {
-    const cells = [];
-    let valid = true;
-    for (const [x, y] of pts) {
-      if (x < 0 || y < 0 || x >= W || y >= H) {
-        valid = false;
-        break;
-      }
+
+  function tryCells(coordList) {
+    const set = new Set();
+    for (const [x, y] of coordList) {
+      if (x < 0 || y < 0 || x >= W || y >= H) return;
       const idx = y * W + x;
       const rid = roomIdAt[idx];
       if (rid === aId || rid === bId) continue;
-      if (rid >= 0) {
-        valid = false;
-        break;
-      }
-      cells.push(idx);
+      if (rid >= 0) return; // would carve through an unrelated room
+      set.add(idx);
     }
-    if (!valid) continue;
+    if (set.size === 0) return;
+    const cells = Array.from(set).sort((p, q) => p - q);
     const key = cells.join(',');
-    if (seen.has(key)) continue;
+    if (seen.has(key)) return;
     seen.add(key);
-    routes.push({ cells, kind });
+    routes.push({ cells });
+  }
+
+  // Horizontal band (2 rows) from A's centre row to the corner columns, then
+  // vertical band (2 cols) from the corner rows to B's centre row.
+  function addHV(ryOff, cxOff) {
+    const ry = ay + ryOff;
+    const cx = bx + cxOff;
+    if (ry < 0 || ry + 1 >= H || cx < 0 || cx + 1 >= W) return;
+    const coords = [];
+    const x0 = Math.min(ax, cx);
+    const x1 = Math.max(ax, cx + 1);
+    for (let x = x0; x <= x1; x++) coords.push([x, ry], [x, ry + 1]);
+    const y0 = Math.min(ry, by);
+    const y1 = Math.max(ry + 1, by);
+    for (let y = y0; y <= y1; y++) coords.push([cx, y], [cx + 1, y]);
+    tryCells(coords);
+  }
+
+  // Vertical band (2 cols) from A's centre col to the corner rows, then
+  // horizontal band (2 rows) from the corner columns to B's centre col.
+  function addVH(cxOff, ryOff) {
+    const cx = ax + cxOff;
+    const ry = by + ryOff;
+    if (ry < 0 || ry + 1 >= H || cx < 0 || cx + 1 >= W) return;
+    const coords = [];
+    const y0 = Math.min(ay, ry);
+    const y1 = Math.max(ay, ry + 1);
+    for (let y = y0; y <= y1; y++) coords.push([cx, y], [cx + 1, y]);
+    const x0 = Math.min(cx, bx);
+    const x1 = Math.max(cx + 1, bx);
+    for (let x = x0; x <= x1; x++) coords.push([x, ry], [x, ry + 1]);
+    tryCells(coords);
+  }
+
+  for (const ryOff of [0, -1]) {
+    for (const cxOff of [0, -1]) addHV(ryOff, cxOff);
+  }
+  for (const cxOff of [0, -1]) {
+    for (const ryOff of [0, -1]) addVH(cxOff, ryOff);
   }
   return routes;
 }
@@ -199,6 +208,29 @@ function shortestPath(cells, W, H, startIdx, goalIdx, blocked) {
   return path;
 }
 
+/** Convert an array of cells to Set for blocking predicates. */
+function cellSet(sliceList, from = 0) {
+  const set = new Set();
+  for (let i = from; i < sliceList.length; i++) {
+    for (const c of sliceList[i].cells) set.add(c);
+  }
+  return set;
+}
+
+/** Slices are compatible if none of their cells touch (4-adjacency or shared). */
+function slicesCompatible(a, b, W) {
+  for (const ca of a.cells) {
+    const ax = ca % W;
+    const ay = (ca - ax) / W;
+    for (const cb of b.cells) {
+      const bx = cb % W;
+      const by = (cb - bx) / W;
+      if (Math.abs(ax - bx) + Math.abs(ay - by) <= 1) return false;
+    }
+  }
+  return true;
+}
+
 /**
  * Plan the full level layout. Returns null if the layout attempt failed
  * (caller retries with the same rng stream).
@@ -219,12 +251,12 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     }
   }
 
-  // --- Room graph: all valid L routes between pairs.
-  const pairRoutes = new Map(); // key "a-b" -> routes
+  // --- Room graph: valid 2-wide band routes between every pair.
+  const pairRoutes = new Map();
   const pairs = [];
   for (let a = 0; a < rooms.length; a++) {
     for (let b = a + 1; b < rooms.length; b++) {
-      const routes = lRoutesBetween(rooms[a], rooms[b], roomIdAt, W, H);
+      const routes = bandRoutesBetween(rooms[a], rooms[b], roomIdAt, W, H);
       if (routes.length > 0) {
         pairRoutes.set(a * 1000 + b, routes);
         pairs.push([a, b]);
@@ -233,7 +265,7 @@ export function planLayout(rng, params, sizeDef, themeDef) {
   }
   if (pairs.length === 0) return null;
 
-  // Check connectivity of the pair graph.
+  // Connectivity of the pair graph.
   const adj = rooms.map(() => []);
   for (const [a, b] of pairs) {
     adj[a].push(b);
@@ -279,7 +311,7 @@ export function planLayout(rng, params, sizeDef, themeDef) {
   const extraEdges = rng.shuffle(extraCandidates).slice(0, extraCount);
   const allEdges = treeEdges.concat(extraEdges);
 
-  // --- Carve corridors.
+  // --- Carve corridor bands.
   const corridorCellSet = new Set();
   for (const [a, b] of allEdges) {
     const routes = pairRoutes.get(a * 1000 + b);
@@ -289,10 +321,105 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     const route = rng.pick(pool);
     for (const c of route.cells) corridorCellSet.add(c);
   }
-  const corridorCells = Array.from(corridorCellSet).sort((x, y) => x - y);
-  if (corridorCells.length === 0) return null;
+  if (corridorCellSet.size === 0) return null;
 
-  // --- Assign sector ids. Rooms 0..R-1, corridor cells row-major after.
+  // Every room<->corridor opening must be full band width (>= 2 cells). A band
+  // grazing an unrelated room at a corner would create a 1-cell hole; reject
+  // that layout and let the caller retry.
+  function roomOpeningsWide() {
+    for (const r of rooms) {
+      const isCorridor = (x, y) => {
+        if (x < 0 || y < 0 || x >= W || y >= H) return false;
+        const idx = y * W + x;
+        return roomIdAt[idx] < 0 && corridorCellSet.has(idx);
+      };
+      const sides = [
+        // north wall: cells at y = gy + gh, x = gx..gx+gw-1
+        () => {
+          const y = r.gy + r.gh;
+          let run = 0;
+          for (let x = r.gx; x < r.gx + r.gw; x++) {
+            if (isCorridor(x, y)) run++;
+            else {
+              if (run === 1) return false;
+              run = 0;
+            }
+          }
+          return run !== 1;
+        },
+        () => {
+          const y = r.gy - 1;
+          let run = 0;
+          for (let x = r.gx; x < r.gx + r.gw; x++) {
+            if (isCorridor(x, y)) run++;
+            else {
+              if (run === 1) return false;
+              run = 0;
+            }
+          }
+          return run !== 1;
+        },
+        () => {
+          const x = r.gx + r.gw;
+          let run = 0;
+          for (let y = r.gy; y < r.gy + r.gh; y++) {
+            if (isCorridor(x, y)) run++;
+            else {
+              if (run === 1) return false;
+              run = 0;
+            }
+          }
+          return run !== 1;
+        },
+        () => {
+          const x = r.gx - 1;
+          let run = 0;
+          for (let y = r.gy; y < r.gy + r.gh; y++) {
+            if (isCorridor(x, y)) run++;
+            else {
+              if (run === 1) return false;
+              run = 0;
+            }
+          }
+          return run !== 1;
+        },
+      ];
+      for (const side of sides) if (!side()) return false;
+    }
+    return true;
+  }
+  if (!roomOpeningsWide()) return null;
+
+  // --- Continuous corridor runs (4-connected components) -> sectors.
+  const corridorCellsSorted = Array.from(corridorCellSet).sort((x, y) => x - y);
+  const compOf = new Map();
+  const comps = [];
+  for (const start of corridorCellsSorted) {
+    if (compOf.has(start)) continue;
+    const comp = [];
+    const compIdx = comps.length;
+    const stack = [start];
+    compOf.set(start, compIdx);
+    while (stack.length) {
+      const cur = stack.pop();
+      comp.push(cur);
+      const cx = cur % W;
+      const cy = (cur - cx) / W;
+      for (const [dx, dy] of DIRS) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const ni = ny * W + nx;
+        if (!corridorCellSet.has(ni) || compOf.has(ni)) continue;
+        compOf.set(ni, compIdx);
+        stack.push(ni);
+      }
+    }
+    comp.sort((p, q) => p - q);
+    comps.push(comp);
+  }
+
+  // --- Sector ids: rooms 0..R-1, corridor runs next, doors appended later.
   const cells = new Int32Array(N).fill(-1);
   for (const r of rooms) {
     for (let y = r.gy; y < r.gy + r.gh; y++) {
@@ -301,15 +428,12 @@ export function planLayout(rng, params, sizeDef, themeDef) {
       }
     }
   }
-  const corridorSectorIds = new Map();
-  let nextSector = rooms.length;
-  for (const idx of corridorCells) {
-    cells[idx] = nextSector;
-    corridorSectorIds.set(idx, nextSector);
-    nextSector++;
+  const compSectorIds = comps.map((_, i) => rooms.length + i);
+  for (let ci = 0; ci < comps.length; ci++) {
+    const sid = compSectorIds[ci];
+    for (const idx of comps[ci]) cells[idx] = sid;
   }
-  const sectorKind = new Array(nextSector).fill('corridor');
-  for (const r of rooms) sectorKind[r.id] = 'room';
+  const firstDoorSector = rooms.length + comps.length;
 
   // Room cell lists for quick lookups.
   const roomCells = rooms.map(() => []);
@@ -318,7 +442,7 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     if (rid >= 0) roomCells[rid].push(i);
   }
 
-  // --- Choose start and exit rooms: farthest pair in cell graph.
+  // --- Start and exit rooms: farthest pair in cell graph (doors not yet cut).
   const centerIdx = rooms.map((r) => {
     const [cx, cy] = cellXY(r);
     return cy * W + cx;
@@ -350,48 +474,93 @@ export function planLayout(rng, params, sizeDef, themeDef) {
   const startCell = centerIdx[startRoom];
   const exitCell = centerIdx[exitRoom];
 
-  // --- Candidate straight corridor cells.
-  const straightCells = [];
-  const straightNeighbors = new Map();
-  for (const idx of corridorCells) {
-    const cx = idx % W;
-    const cy = (idx - cx) / W;
-    const open = [];
-    for (const [dx, dy] of DIRS) {
-      const nx = cx + dx;
-      const ny = cy + dy;
-      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-      const ni = ny * W + nx;
-      if (cells[ni] >= 0) open.push({ idx: ni, dx, dy, rid: roomIdAt[ni] });
-    }
-    if (open.length !== 2) continue;
-    if (open[0].dx !== -open[1].dx || open[0].dy !== -open[1].dy) continue;
-    // Both neighbours must be corridor cells (not room cells, not doors yet).
-    if (open[0].rid >= 0 || open[1].rid >= 0) continue;
-    straightCells.push(idx);
-    straightNeighbors.set(idx, [open[0].idx, open[1].idx]);
+  // --- Door slice candidates: 2 cells across a straight, isolated corridor
+  // run, with 2 same-sector corridor neighbours on both sides.
+  const slices = [];
+  const seenSlice = new Set();
+  function isVoid(x, y) {
+    if (x < 0 || y < 0 || x >= W || y >= H) return true;
+    return cells[y * W + x] < 0;
   }
+  function addSlice(dir, x, y) {
+    let a, b, negA, negB, posA, posB;
+    if (dir === 'h') {
+      // 1 col x 2 rows, walk east/west.
+      if (x < 1 || x >= W - 1 || y < 0 || y + 1 >= H) return;
+      if (!isVoid(x, y - 1) || !isVoid(x, y + 2)) return;
+      const c1 = y * W + x;
+      const c2 = (y + 1) * W + x;
+      const s = cells[c1];
+      if (s < rooms.length || cells[c2] !== s) return;
+      negA = y * W + (x - 1);
+      negB = (y + 1) * W + (x - 1);
+      posA = y * W + (x + 1);
+      posB = (y + 1) * W + (x + 1);
+      if (cells[negA] !== s || cells[negB] !== s || cells[posA] !== s || cells[posB] !== s) return;
+      a = c1;
+      b = c2;
+    } else {
+      // 2 cols x 1 row, walk north/south.
+      if (y < 1 || y >= H - 1 || x < 0 || x + 1 >= W) return;
+      if (!isVoid(x - 1, y) || !isVoid(x + 2, y)) return;
+      const c1 = y * W + x;
+      const c2 = y * W + (x + 1);
+      const s = cells[c1];
+      if (s < rooms.length || cells[c2] !== s) return;
+      negA = (y - 1) * W + x;
+      negB = (y - 1) * W + (x + 1);
+      posA = (y + 1) * W + x;
+      posB = (y + 1) * W + (x + 1);
+      if (cells[negA] !== s || cells[negB] !== s || cells[posA] !== s || cells[posB] !== s) return;
+      a = c1;
+      b = c2;
+    }
+    const key = a < b ? `${a},${b}` : `${b},${a}`;
+    if (seenSlice.has(key)) return;
+    seenSlice.add(key);
+    slices.push({
+      dir,
+      cells: [a, b],
+      sector: cells[a],
+      neg: [negA, negB],
+      pos: [posA, posB],
+      pathPos: Infinity,
+    });
+  }
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (cells[y * W + x] < rooms.length) continue;
+      addSlice('h', x, y);
+      addSlice('v', x, y);
+    }
+  }
+  if (slices.length === 0) return null;
 
-  // --- Path start -> exit for lock placement.
+  // --- Path start -> exit, for lock ordering.
   const path = shortestPath(cells, W, H, startCell, exitCell, null);
   if (!path) return null;
   const pathPos = new Map();
   path.forEach((c, i) => pathPos.set(c, i));
+  for (const sl of slices) {
+    let best = Infinity;
+    for (const c of sl.cells) {
+      if (pathPos.has(c)) best = Math.min(best, pathPos.get(c));
+    }
+    sl.pathPos = best;
+  }
 
-  // Locked door candidates: straight corridor cells on the path whose removal
-  // disconnects start from exit.
+  // --- Locked door candidates: slices whose two cells disconnect start/exit.
   const lockCandidates = [];
-  for (const idx of straightCells) {
-    if (!pathPos.has(idx)) continue;
-    // Must not be adjacent to a room cell (keeps door between corridor cells).
-    const res = bfsCells(cells, W, H, startCell, (c) => c === idx);
-    if (res.dist[exitCell] < 0) lockCandidates.push(idx);
+  for (const sl of slices) {
+    if (sl.pathPos === Infinity) continue;
+    const blocked = new Set(sl.cells);
+    const res = bfsCells(cells, W, H, startCell, (c) => blocked.has(c));
+    if (res.dist[exitCell] < 0) lockCandidates.push(sl);
   }
 
   // --- Plan doors & keys.
-  const doorPlan = []; // {cell, locked, color, special, faceTex, neighbors}
-  const usedDoorCells = new Set();
-  const keysPlan = []; // {color, roomId}
+  const doorPlan = [];
+  const keysPlan = [];
   const colorPool = rng.shuffle(LOCK_COLORS);
 
   if (params.keys) {
@@ -404,33 +573,29 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     let planned = false;
     for (let attemptK = desired; attemptK >= 1 && !planned; attemptK--) {
       for (let tryN = 0; tryN < 60 && !planned; tryN++) {
-        // Pick attemptK candidates with spacing (not adjacent cells).
+        // Pick attemptK non-touching lock slices, ordered along the path.
         const shuffled = rng.shuffle(lockCandidates);
         const picked = [];
-        for (const c of shuffled) {
+        for (const sl of shuffled) {
           if (picked.length >= attemptK) break;
-          if (picked.every((p) => Math.abs((p % W) - (c % W)) + Math.abs(Math.floor(p / W) - Math.floor(c / W)) > 1)) {
-            picked.push(c);
-          }
+          if (picked.every((p) => slicesCompatible(p, sl, W))) picked.push(sl);
         }
         if (picked.length < attemptK) continue;
-        picked.sort((a, b) => pathPos.get(a) - pathPos.get(b));
+        picked.sort((a, b) => a.pathPos - b.pathPos);
         const colors = colorPool.slice(0, attemptK);
         // Regions before each lock: block locks i..k-1.
         const chosenRooms = [];
         let ok = true;
         for (let i = 0; i < attemptK; i++) {
-          const blockSet = new Set(picked.slice(i));
-          const res = bfsCells(cells, W, H, startCell, (c) => blockSet.has(c));
-          // Candidate rooms with at least one reachable cell, not yet used.
+          const blocked = cellSet(picked, i);
+          const res = bfsCells(cells, W, H, startCell, (c) => blocked.has(c));
           const cand = [];
           for (const r of rooms) {
             if (chosenRooms.includes(r.id)) continue;
             if (r.id === exitRoom) continue;
             if (roomCells[r.id].some((c) => res.dist[c] >= 0)) cand.push(r.id);
           }
-          // Prefer rooms that are not the start room.
-          let nonStart = cand.filter((rid) => rid !== startRoom);
+          const nonStart = cand.filter((rid) => rid !== startRoom);
           const pool = nonStart.length ? nonStart : cand;
           if (pool.length === 0) {
             ok = false;
@@ -439,11 +604,13 @@ export function planLayout(rng, params, sizeDef, themeDef) {
           chosenRooms.push(rng.pick(pool));
         }
         if (!ok) continue;
-        // Simulate keys & doors to verify reachability.
+        // BFS simulation with keys collected from rooms.
         const keyByRoom = new Map();
         chosenRooms.forEach((rid, i) => keyByRoom.set(rid, colors[i]));
         const lockByCell = new Map();
-        picked.forEach((c, i) => lockByCell.set(c, colors[i]));
+        picked.forEach((sl, i) => {
+          for (const c of sl.cells) lockByCell.set(c, colors[i]);
+        });
         const reachedRooms = new Set();
         const haveKeys = new Set();
         const visited = new Uint8Array(N);
@@ -473,24 +640,20 @@ export function planLayout(rng, params, sizeDef, themeDef) {
         }
         if (!reachedRooms.has(exitRoom)) continue;
         if (chosenRooms.some((rid) => !reachedRooms.has(rid))) continue;
-        // Verify each key becomes reachable before its own door from a static
-        // key-free BFS condition: key room reachable with locks i..k-1 blocked.
-        // (Constructed above, re-check quickly:)
+        // Re-check each key room reachable before its own lock.
         for (let i = 0; i < attemptK; i++) {
-          const blockSet = new Set(picked.slice(i));
-          const res = bfsCells(cells, W, H, startCell, (c) => blockSet.has(c));
+          const blocked = cellSet(picked, i);
+          const res = bfsCells(cells, W, H, startCell, (c) => blocked.has(c));
           if (!roomCells[chosenRooms[i]].some((c) => res.dist[c] >= 0)) ok = false;
         }
         if (!ok) continue;
-        // Verify start room can be left with no keys: at least one cell outside
-        // the start room reachable without crossing any locked door.
+        // Start room must be leaveable without keys.
         {
-          const blockSet = new Set(picked);
-          const res = bfsCells(cells, W, H, startCell, (c) => blockSet.has(c));
+          const blocked = cellSet(picked, 0);
+          const res = bfsCells(cells, W, H, startCell, (c) => blocked.has(c));
           let canLeave = false;
           for (let i = 0; i < N; i++) {
             if (res.dist[i] >= 0 && roomIdAt[i] !== startRoom && cells[i] >= 0) {
-              // Must have reached a non-start-room cell (corridor counts).
               canLeave = true;
               break;
             }
@@ -499,17 +662,16 @@ export function planLayout(rng, params, sizeDef, themeDef) {
         }
         // Accept.
         planned = true;
-        picked.forEach((c, i) => {
+        picked.forEach((sl, i) => {
           const color = colors[i];
-          usedDoorCells.add(c);
           doorPlan.push({
-            cell: c,
-            sectorId: corridorSectorIds.get(c),
+            cells: sl.cells.slice(),
             locked: true,
             color,
             special: LOCK_SPECIALS[color],
             faceTex: LOCK_TEXTURES[color],
-            neighbors: straightNeighbors.get(c),
+            dir: sl.dir,
+            sectorId: -1,
           });
         });
         chosenRooms.forEach((rid, i) => {
@@ -520,48 +682,46 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     if (!planned) return null;
   }
 
-  // Manual doors (special 1). One for small/medium, one or two for large.
+  // --- Manual doors (special 1). One for small/medium, one or two for large.
   {
     const want = sizeDef.id === 'large' ? rng.int(1, 2) : 1;
-    const cand = straightCells.filter((c) => {
-      if (usedDoorCells.has(c)) return false;
-      if (c === startCell || c === exitCell) return false;
-      // Not adjacent to any existing door cell.
-      const cx = c % W;
-      const cy = (c - cx) / W;
-      for (const d of doorPlan) {
-        const dx = d.cell % W;
-        const dy = (d.cell - dx) / W;
-        if (Math.abs(cx - dx) + Math.abs(cy - dy) <= 1) return false;
-      }
-      return true;
+    const cand = slices.filter((sl) => {
+      if (sl.cells.includes(startCell) || sl.cells.includes(exitCell)) return false;
+      return doorPlan.every((d) => {
+        const other = { cells: d.cells };
+        return slicesCompatible(other, sl, W);
+      });
     });
     const pickedManual = [];
-    for (const c of rng.shuffle(cand)) {
+    for (const sl of rng.shuffle(cand)) {
       if (pickedManual.length >= want) break;
-      const cx = c % W;
-      const cy = (c - cx) / W;
-      if (pickedManual.some((p) => Math.abs((p % W) - cx) + Math.abs(Math.floor(p / W) - cy) <= 1)) {
-        continue;
-      }
-      pickedManual.push(c);
+      if (pickedManual.every((p) => slicesCompatible(p, sl, W))) pickedManual.push(sl);
     }
-    for (const c of pickedManual) {
-      usedDoorCells.add(c);
+    for (const sl of pickedManual) {
       doorPlan.push({
-        cell: c,
-        sectorId: corridorSectorIds.get(c),
+        cells: sl.cells.slice(),
         locked: false,
         color: null,
         special: DOOR_SPECIAL,
         faceTex: themeDef.doorFace,
-        neighbors: straightNeighbors.get(c),
+        dir: sl.dir,
+        sectorId: -1,
       });
     }
   }
 
+  // --- Assign door sectors (after corridor sectors so open < door ids).
+  for (let i = 0; i < doorPlan.length; i++) {
+    const d = doorPlan[i];
+    d.sectorId = firstDoorSector + i;
+    for (const c of d.cells) cells[c] = d.sectorId;
+  }
+  const doorBySector = new Map();
+  for (const d of doorPlan) doorBySector.set(d.sectorId, d);
+  const totalSectors = firstDoorSector + doorPlan.length;
+
   // --- Sector definitions.
-  const sectorDefs = new Array(nextSector);
+  const sectorDefs = new Array(totalSectors);
   const corridorFloorFlat = themeDef.floorFlats[0];
   const corridorCeilingFlat = themeDef.ceilFlats[0];
   const corridorLight = Math.round(
@@ -590,39 +750,33 @@ export function planLayout(rng, params, sizeDef, themeDef) {
       kind: r.id === exitRoom ? 'exit' : 'room',
     };
   }
-  const doorBySector = new Map();
-  for (const d of doorPlan) doorBySector.set(d.sectorId, d);
-  for (const idx of corridorCells) {
-    const sid = corridorSectorIds.get(idx);
-    const door = doorBySector.get(sid);
-    if (door) {
-      sectorDefs[sid] = {
-        id: sid,
-        floor: 0,
-        ceiling: 0,
-        floorFlat: corridorFloorFlat,
-        ceilingFlat: corridorCeilingFlat,
-        light: clampedCorridorLight,
-        special: 0,
-        tag: 0,
-        kind: 'door',
-      };
-    } else {
-      sectorDefs[sid] = {
-        id: sid,
-        floor: 0,
-        ceiling: themeDef.corridorCeiling,
-        floorFlat: corridorFloorFlat,
-        ceilingFlat: corridorCeilingFlat,
-        light: clampedCorridorLight,
-        special: 0,
-        tag: 0,
-        kind: 'corridor',
-      };
-    }
+  for (let ci = 0; ci < comps.length; ci++) {
+    const sid = compSectorIds[ci];
+    sectorDefs[sid] = {
+      id: sid,
+      floor: 0,
+      ceiling: themeDef.corridorCeiling,
+      floorFlat: corridorFloorFlat,
+      ceilingFlat: corridorCeilingFlat,
+      light: clampedCorridorLight,
+      special: 0,
+      tag: 0,
+      kind: 'corridor',
+    };
   }
-  // Update sectorKind for door cells.
-  for (const d of doorPlan) sectorKind[d.sectorId] = 'door';
+  for (const d of doorPlan) {
+    sectorDefs[d.sectorId] = {
+      id: d.sectorId,
+      floor: 0,
+      ceiling: 0,
+      floorFlat: corridorFloorFlat,
+      ceilingFlat: corridorCeilingFlat,
+      light: clampedCorridorLight,
+      special: 0,
+      tag: 0,
+      kind: 'door',
+    };
+  }
 
   // --- Start position & angle (facing exit).
   const minX = -(W * CELL_SIZE) / 2;
@@ -659,8 +813,8 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     rooms,
     roomCells,
     sectorDefs,
-    sectorKind,
     doorBySector,
+    doors: doorPlan,
     keysPlan,
     startRoom,
     exitRoom,

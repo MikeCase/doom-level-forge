@@ -125,10 +125,9 @@ export function simulateProgression(model) {
   const lockForSector = new Map();
   for (const ld of model.linedefs) {
     if (ld.kind === 'locked') {
-      const fs = model.sidedefs[ld.front].sector;
+      // Vanilla convention: front is the open sector, back is the door sector.
       const bs = model.sidedefs[ld.back].sector;
-      const doorSector = model.sectors[fs].kind === 'door' ? fs : bs;
-      lockForSector.set(doorSector, ld.lock);
+      lockForSector.set(bs, ld.lock);
     }
   }
   const keyPositions = new Map(); // color -> cell idx

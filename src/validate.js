@@ -109,11 +109,53 @@ export function checkModel(model) {
   }
 
   // doors + locks
+  const DOOR_SPECIALS = new Set([1, 26, 27, 28]);
+  const LOCK_SPECIAL = { blue: 26, yellow: 27, red: 28 };
+  linedefs.forEach((ld, i) => {
+    if (ld.kind === 'door' || ld.kind === 'locked') {
+      if (ld.back === -1) {
+        err(`door linedef ${i} is one-sided`);
+        return;
+      }
+      const fsd = sidedefs[ld.front];
+      const bsd = sidedefs[ld.back];
+      const fs = fsd.sector;
+      const bs = bsd.sector;
+      if (sectors[bs].kind !== 'door') err(`door linedef ${i}: back sector not a door`);
+      if (sectors[fs].kind === 'door') err(`door linedef ${i}: front sector is the door`);
+      if (sectors[bs].ceiling !== sectors[bs].floor) err(`door linedef ${i}: back door not closed`);
+      if (ld.kind === 'door') {
+        if (ld.special !== 1) err(`door linedef ${i}: manual door special ${ld.special}`);
+        if (ld.lock !== null) err(`door linedef ${i}: manual door has lock`);
+      } else {
+        const lk = ld.lock;
+        if (!LOCK_SPECIAL[lk] || ld.special !== LOCK_SPECIAL[lk]) {
+          err(`locked linedef ${i}: lock ${lk} / special ${ld.special} mismatch`);
+        }
+      }
+      if (!fsd.upper || fsd.upper === '-') err(`door linedef ${i}: front upper missing door face`);
+      if (bsd.upper !== '-') err(`door linedef ${i}: back upper must be '-' (got ${bsd.upper})`);
+      if (fsd.lower !== '-' || fsd.middle !== '-') err(`door linedef ${i}: front lower/middle must be '-'`);
+      if (bsd.lower !== '-' || bsd.middle !== '-') err(`door linedef ${i}: back lower/middle must be '-'`);
+      const va = vertices[ld.v1];
+      const vb = vertices[ld.v2];
+      if (va && vb) {
+        const len = Math.abs(va.x - vb.x) + Math.abs(va.y - vb.y);
+        if (len !== 128) err(`door linedef ${i}: width ${len} != 128`);
+      }
+    } else if (DOOR_SPECIALS.has(ld.special)) {
+      err(`linedef ${i}: door special ${ld.special} on kind ${ld.kind}`);
+    }
+  });
   const doors = sectors.filter((s) => s.kind === 'door');
   for (const d of doors) {
     const boundary = [];
+    const jambs = [];
     linedefs.forEach((ld, i) => {
-      if (ld.back === -1) return;
+      if (ld.back === -1) {
+        if (sidedefs[ld.front].sector === d.id) jambs.push(i);
+        return;
+      }
       const fs = sidedefs[ld.front].sector;
       const bs = sidedefs[ld.back].sector;
       if (fs === d.id || bs === d.id) boundary.push(i);
@@ -121,11 +163,35 @@ export function checkModel(model) {
     if (boundary.length !== 2) err(`door sector ${d.id} has ${boundary.length} boundary linedefs`);
     for (const li of boundary) {
       const ld = linedefs[li];
-      if (!(ld.special === 1 || ld.special === 26 || ld.special === 27 || ld.special === 28)) {
-        err(`door boundary linedef ${li} special ${ld.special}`);
-      }
       if (ld.kind !== 'door' && ld.kind !== 'locked') err(`door boundary linedef ${li} kind ${ld.kind}`);
+      if (sidedefs[ld.back].sector !== d.id) err(`door boundary linedef ${li}: door not on back`);
     }
+    if (jambs.length !== 2) err(`door sector ${d.id} has ${jambs.length} DOORTRAK side walls`);
+    for (const li of jambs) {
+      if (sidedefs[linedefs[li].front].middle !== 'DOORTRAK') {
+        err(`door side wall linedef ${li} middle is not DOORTRAK`);
+      }
+    }
+    let cellCount = 0;
+    let firstCell = -1;
+    for (let i = 0; i < grid.cells.length; i++) {
+      if (grid.cells[i] === d.id) {
+        cellCount++;
+        if (firstCell < 0) firstCell = i;
+      }
+    }
+    if (cellCount !== 2) err(`door sector ${d.id} has ${cellCount} cells (expected 2)`);
+    if (firstCell >= 0) {
+      const gx = firstCell % w;
+      const gy = Math.floor(firstCell / w);
+      const n = [];
+      if (gx > 0 && grid.cells[firstCell - 1] === d.id) n.push(firstCell - 1);
+      if (gx + 1 < w && grid.cells[firstCell + 1] === d.id) n.push(firstCell + 1);
+      if (gy > 0 && grid.cells[firstCell - w] === d.id) n.push(firstCell - w);
+      if (gy + 1 < h && grid.cells[firstCell + w] === d.id) n.push(firstCell + w);
+      if (n.length !== 1) err(`door sector ${d.id} cells not a contiguous 2-cell slice`);
+    }
+    if (d.floor !== 0) err(`door sector ${d.id} floor ${d.floor} != 0 (height change)`);
   }
   if (!progression) err('progression missing');
   else {

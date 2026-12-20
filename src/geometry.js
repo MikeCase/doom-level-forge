@@ -28,6 +28,27 @@ export function buildGeometry(layout, themeDef, rng) {
     g.intervals.push([a, b]);
   }
 
+  /**
+   * Decide whether this cell edge emits a linedef and with which orientation.
+   * The emitting cell is always on the RIGHT of the emitted segment (front).
+   * For door boundaries only the open side emits, so front = open sector and
+   * back = door sector (vanilla EV_VerticalDoor needs the door on the back).
+   */
+  function emitBoundary(axis, fixed, s, t, dir, a, b) {
+    if (t === s) return;
+    if (t >= 0) {
+      const sDoor = sectorDefs[s].kind === 'door';
+      const tDoor = sectorDefs[t].kind === 'door';
+      if (sDoor || tDoor) {
+        if (sDoor) return; // door side never emits
+        addGroup(axis, fixed, s, t, dir, a, b); // open -> door: front open, back door
+        return;
+      }
+      if (s > t) return; // regular two-sided: emit once from lower sector id
+    }
+    addGroup(axis, fixed, s, t, dir, a, b);
+  }
+
   for (let gy = 0; gy < H; gy++) {
     for (let gx = 0; gx < W; gx++) {
       const s = cells[gy * W + gx];
@@ -39,16 +60,16 @@ export function buildGeometry(layout, themeDef, rng) {
 
       // West edge (direction north: right side is east = this cell)
       let t = gx > 0 ? cells[gy * W + gx - 1] : -1;
-      if (t !== s && !(t >= 0 && s > t)) addGroup('v', x0, s, t, 1, y0, y1);
+      emitBoundary('v', x0, s, t, 1, y0, y1);
       // North edge (direction east: right side is south = this cell)
       t = gy < H - 1 ? cells[(gy + 1) * W + gx] : -1;
-      if (t !== s && !(t >= 0 && s > t)) addGroup('h', y1, s, t, 1, x0, x1);
+      emitBoundary('h', y1, s, t, 1, x0, x1);
       // East edge (direction south: right side is west = this cell)
       t = gx < W - 1 ? cells[gy * W + gx + 1] : -1;
-      if (t !== s && !(t >= 0 && s > t)) addGroup('v', x1, s, t, -1, y0, y1);
+      emitBoundary('v', x1, s, t, -1, y0, y1);
       // South edge (direction west: right side is north = this cell)
       t = gy > 0 ? cells[(gy - 1) * W + gx] : -1;
-      if (t !== s && !(t >= 0 && s > t)) addGroup('h', y0, s, t, -1, x0, x1);
+      emitBoundary('h', y0, s, t, -1, x0, x1);
     }
   }
 
@@ -139,15 +160,17 @@ export function buildGeometry(layout, themeDef, rng) {
       } else {
         flags = 4; // ML_TWOSIDED
         const sdT = sectorDefs[t];
-        if (sdS.kind === 'door' || sdT.kind === 'door') {
-          const doorSector = sdS.kind === 'door' ? s : t;
-          const door = doorBySector.get(doorSector);
+        if (sdT.kind === 'door') {
+          // Open sector s is FRONT (right), door sector t is BACK (left).
+          const door = doorBySector.get(t);
           special = door.special;
           kind = door.locked ? 'locked' : 'door';
           lock = door.color || null;
           const face = door.locked ? LOCK_TEXTURES[door.color] || door.faceTex : door.faceTex;
           front = addSide(s, face, '-', '-');
-          back = addSide(t, face, '-', '-');
+          back = addSide(t, '-', '-', '-');
+        } else if (sdS.kind === 'door') {
+          throw new Error('door boundary emitted with door on front side');
         } else {
           special = 0;
           kind = 'portal';

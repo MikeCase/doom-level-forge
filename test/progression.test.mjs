@@ -77,14 +77,17 @@ test('locked doors are meaningful: each separates start from exit when closed', 
         const lockSectors = new Set();
         for (const ld of m.linedefs) {
           if (ld.kind !== 'locked') continue;
-          const fs = m.sidedefs[ld.front].sector;
-          const bs = m.sidedefs[ld.back].sector;
-          lockSectors.add(m.sectors[fs].kind === 'door' ? fs : bs);
+          // back sidedef sector is the door sector (front is open)
+          lockSectors.add(m.sidedefs[ld.back].sector);
         }
         assert.equal(lockSectors.size, m.progression.keys.length);
         for (const lockSector of lockSectors) {
-          // Block this door cell only; exit must become unreachable.
-          const blockedCell = cells.indexOf(lockSector);
+          // Block every cell of this door slice; exit must become unreachable.
+          const blocked = new Set();
+          cells.forEach((c, i) => {
+            if (c === lockSector) blocked.add(i);
+          });
+          assert.ok(blocked.size >= 2, `locked door ${lockSector} slice too small`);
           const seen = new Uint8Array(W * H);
           const q = [startIdx];
           seen[startIdx] = 1;
@@ -97,7 +100,7 @@ test('locked doors are meaningful: each separates start from exit when closed', 
               const ny = cy + dy;
               if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
               const ni = ny * W + nx;
-              if (ni === blockedCell || seen[ni] || cells[ni] < 0) continue;
+              if (blocked.has(ni) || seen[ni] || cells[ni] < 0) continue;
               seen[ni] = 1;
               q.push(ni);
             }

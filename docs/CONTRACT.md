@@ -133,8 +133,11 @@ Anything the UI needs must be in the model above; the UI does not read internals
   - medium: 48×48 cells, 8–13 rooms, room dims 3–9 cells
   - large: 64×64 cells, 12–20 rooms, room dims 4–11 cells
   Rooms are axis-aligned rectangles, placed without overlap (≥2-cell gap), carved as
-  separate sectors. Corridors: 1 cell wide, axis-aligned L-shapes on empty cells between room
-  centers, forming a connected graph (spanning tree + a few loop edges).
+  separate sectors. Corridors: **2 cells wide (128 units)**, axis-aligned bands forming
+  L-shapes between rooms on empty cells, joined without gaps at bends, forming a connected
+  graph (spanning tree + a few loop edges). Each corridor connection (or continuous corridor
+  run) is its own sector so cross-sections stay one sector. Openings from corridor to room
+  are the full 128-unit width.
 - **Geometry**: one-sided walls around every sector/void boundary; two-sided linedefs between
   adjacent sectors of different sector ids (omit edges between cells of the same sector).
   Vertices welded by exact integer coordinates. Closed, non-overlapping, no zero-length lines.
@@ -145,10 +148,26 @@ Anything the UI needs must be in the model above; the UI does not read internals
   supports, steps, door faces, exit switch (`SW1EXIT`/theme equivalent, middle texture,
   special 11 S1 Exit level, one-sided), door track `DOORTRAK` on door-cell side walls.
   Texture/flat names must exist in both `doom2.wad` and `freedoom2.wad`.
-- **Doors**: door sectors are 1-cell corridors segments with `ceiling === floor`. Both
-  boundary linedefs to the neighboring open sectors carry the door special and upper texture =
-  door face on the *open-sector* side. Manual doors: special 1. Locked doors: special
-  26 = blue, 27 = yellow, 28 = red; key textures `DOORBLU`/`DOORYEL`/`DOORRED`.
+- **Doors**: a door is a **1-cell-deep slice across the full 2-cell corridor width (128
+  units × 64 deep)**, all slice cells in one door sector with `ceiling === floor`; the
+  corridor cells on both sides of the slice belong to the same open corridor sector. Door
+  boundary linedefs carry the door special and the door face as upper texture on the
+  **open-sector (front)** side only. **Vanilla door convention (critical)**: every door
+  linedef must have the *open* sector on the RIGHT/front and the *door* sector on the
+  LEFT/back — vanilla's `EV_VerticalDoor` uses the back sidedef's sector as the door, so a
+  door linedef with the door on the front side silently fails from that side. Back sidedef
+  upper is `-`. Collinear boundary segments on each side of the slice should merge into one
+  128-unit-wide linedef where the neighboring open sector is one sector, so 128-wide door
+  textures (`BIGDOOR*`, `DOORBLU`/`DOORYEL`/`DOORRED`) are drawn whole, not clipped.
+  Side walls of the door slice use middle `DOORTRAK`. Manual doors: special 1. Locked
+  doors: special 26 = blue, 27 = yellow, 28 = red; key textures
+  `DOORBLU`/`DOORYEL`/`DOORRED`. Every door/locked linedef (`kind` `"door"`/`"locked"`)
+  must satisfy: back sidedef sector is the door sector (`ceiling === floor`), front sidedef
+  sector is open, `special` is the door special on all such linedefs, front upper is the
+  door face, back upper is `-`.
+- **Corridor spacing**: corridor bands must not create unintended openings into unrelated
+  rooms except where they genuinely join (joining is fine, but every join is a normal
+  full-width opening/portal). Never carve corridor cells through another room's interior.
 - **Progression**: player start (thing type 1) in a room far from exit. Exit is a wall in
   the graph-farthest room. When `keys` is true, place 1–3 locked doors + matching keycards
   (thing types 5 blue, 6 yellow, 13 red) such that every key is reachable before its door
