@@ -34,7 +34,7 @@ Import it as `../vendor/zdbsp-wasm/index.mjs` (it locates `zdbsp.wasm` via `impo
 export const THEMES = [{ id, name, blurb }, ...];      // ids: tech, toxic, brick, marble, hell
 export const SIZES = [{ id, name }, ...];              // ids: small, medium, large
 export const MONSTER_LEVELS = [{ id, name }, ...];     // ids: off, low, medium, high
-export const GAMES = [{ id, name, iwad, blurb }, ...]; // ids: doom2, doom1, ultimate (default doom2)
+export const GAMES = [{ id, name, iwad, blurb }, ...]; // ids in release order: doom1, doom2, ultimate (default doom2)
 export const DEFAULT_PARAMS = { seed, game, theme, size, monsters, keys };
 
 export function normalizeParams(input) -> { seed, game, theme, size, monsters, keys }

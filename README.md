@@ -5,7 +5,7 @@ downloads it as a `.wad`. Everything — layout, sectors, doors, keys, things, b
 assembly and BSP node building — runs client-side in your browser. No backend, no build step,
 no tracking.
 
-**Targets:** Doom (E1–E3), Ultimate Doom (E1–E4), and Doom II (MAP01–MAP32). Freedoom
+**Targets:** Doom (E1–E3), Doom II (MAP01–MAP32), and Ultimate Doom (E1–E4). Freedoom
 Phase 1 / Phase 2 work as drop-in IWADs.
 
 ## Using it

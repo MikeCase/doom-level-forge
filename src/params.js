@@ -8,16 +8,16 @@ import { hashString, UINT32_MAX } from './rng.js';
 
 export const GAMES = [
   {
-    id: 'doom2',
-    name: 'Doom II',
-    iwad: 'doom2.wad',
-    blurb: 'Doom II / Freedoom Phase 2 — MAP01–MAP32, full Doom II bestiary.',
-  },
-  {
     id: 'doom1',
     name: 'Doom',
     iwad: 'doom.wad',
     blurb: 'Doom (1993) Episodes 1–3 — E1M1–E3M9, classic bestiary.',
+  },
+  {
+    id: 'doom2',
+    name: 'Doom II',
+    iwad: 'doom2.wad',
+    blurb: 'Doom II / Freedoom Phase 2 — MAP01–MAP32, full Doom II bestiary.',
   },
   {
     id: 'ultimate',
@@ -200,7 +200,7 @@ export function getThemeDef(id, game = 'doom2') {
 }
 
 export function getGameDef(id) {
-  return GAMES.find((g) => g.id === id) || GAMES[0];
+  return GAMES.find((g) => g.id === id) || GAMES.find((g) => g.id === DEFAULT_PARAMS.game) || GAMES[0];
 }
 
 /** Size layout rules from the contract. */

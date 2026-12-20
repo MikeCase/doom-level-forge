@@ -56,8 +56,8 @@ const MAX_SEED = 4294967295;
 
 /* Fallback list, used only if the generator build predates the game selector */
 const FALLBACK_GAMES = [
-  { id: 'doom2', name: 'Doom II', iwad: 'doom2.wad', blurb: 'Doom II and Freedoom Phase 2 — any map slot from MAP01 to MAP32.' },
   { id: 'doom1', name: 'Doom', iwad: 'doom.wad', blurb: 'Doom 1993, episodes 1–3 — any map slot from E1M1 to E3M9.' },
+  { id: 'doom2', name: 'Doom II', iwad: 'doom2.wad', blurb: 'Doom II and Freedoom Phase 2 — any map slot from MAP01 to MAP32.' },
   { id: 'ultimate', name: 'Ultimate Doom', iwad: 'doom.wad', blurb: 'Ultimate Doom, episodes 1–4 — any map slot from E1M1 to E4M9.' },
 ];
 /* Short support text shown under each target option */

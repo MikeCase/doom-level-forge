@@ -25,15 +25,15 @@ test('public option lists match the contract ids', () => {
   assert.deepEqual(MONSTER_LEVELS.map((m) => m.id), ['off', 'low', 'medium', 'high']);
   assert.deepEqual(
     GAMES.map((g) => g.id),
-    ['doom2', 'doom1', 'ultimate']
+    ['doom1', 'doom2', 'ultimate']
   );
   assert.deepEqual(
     GAMES.map((g) => g.name),
-    ['Doom II', 'Doom', 'Ultimate Doom']
+    ['Doom', 'Doom II', 'Ultimate Doom']
   );
   assert.deepEqual(
     GAMES.map((g) => g.iwad),
-    ['doom2.wad', 'doom.wad', 'doom.wad']
+    ['doom.wad', 'doom2.wad', 'doom.wad']
   );
   for (const g of GAMES) {
     assert.equal(typeof g.id, 'string');
