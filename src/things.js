@@ -1,0 +1,320 @@
+// Thing placement: player start, keys, weapons/ammo/health/armor, monsters.
+// All placements live inside non-door room cells, >= 24 units from room walls,
+// separated from each other, and away from the player start.
+
+const PLAYER_THING = 1;
+
+export const MONSTER_TYPES = {
+  zombie: { type: 3004, label: 'Zombieman', tier: 0 },
+  shotgunGuy: { type: 9, label: 'Shotgun guy', tier: 0 },
+  imp: { type: 3001, label: 'Imp', tier: 0 },
+  demon: { type: 3002, label: 'Demon', tier: 1 },
+  spectre: { type: 58, label: 'Spectre', tier: 1 },
+  cacodemon: { type: 3005, label: 'Cacodemon', tier: 1 },
+  lostSoul: { type: 3006, label: 'Lost soul', tier: 1 },
+  chaingunner: { type: 65, label: 'Chaingunner', tier: 1 },
+  hellKnight: { type: 69, label: 'Hell knight', tier: 2 },
+  revenant: { type: 66, label: 'Revenant', tier: 2 },
+  mancubus: { type: 67, label: 'Mancubus', tier: 2 },
+  arachnotron: { type: 68, label: 'Arachnotron', tier: 2 },
+  baron: { type: 3003, label: 'Baron of Hell', tier: 2 },
+  archvile: { type: 64, label: 'Arch-vile', tier: 2 },
+  painElemental: { type: 71, label: 'Pain elemental', tier: 2 },
+};
+
+const MONSTER_TIERS_DOOM2 = [
+  ['zombie', 'shotgunGuy', 'imp'],
+  ['demon', 'spectre', 'cacodemon', 'lostSoul', 'chaingunner'],
+  ['hellKnight', 'revenant', 'mancubus', 'arachnotron', 'baron', 'archvile', 'painElemental'],
+];
+
+// Classic roster: only things present in doom.wad / freedoom1.wad maps.
+const MONSTER_TIERS_CLASSIC = [
+  ['zombie', 'shotgunGuy', 'imp'],
+  ['demon', 'spectre', 'cacodemon', 'lostSoul'],
+  ['baron'],
+];
+
+const MONSTER_TIER_WEIGHTS_DOOM2 = {
+  off: [0, 0, 0],
+  low: [0.7, 0.28, 0.02],
+  medium: [0.42, 0.38, 0.2],
+  high: [0.24, 0.36, 0.4],
+};
+
+// Fewer heavy Barons per room on classic targets so high stays playable.
+const MONSTER_TIER_WEIGHTS_CLASSIC = {
+  off: [0, 0, 0],
+  low: [0.62, 0.36, 0.02],
+  medium: [0.4, 0.45, 0.15],
+  high: [0.24, 0.46, 0.3],
+};
+
+export const KEY_THINGS = {
+  blue: { type: 5, label: 'Blue keycard' },
+  yellow: { type: 6, label: 'Yellow keycard' },
+  red: { type: 13, label: 'Red keycard' },
+};
+
+const WEAPONS = {
+  shotgun: { type: 2001, label: 'Shotgun', minTarget: 0 },
+  chaingun: { type: 2002, label: 'Chaingun', minTarget: 10 },
+  superShotgun: { type: 82, label: 'Super shotgun', minTarget: 16, doom2Only: true },
+  rocketLauncher: { type: 2003, label: 'Rocket launcher', minTarget: 24 },
+  plasmaRifle: { type: 2004, label: 'Plasma rifle', minTarget: 32 },
+};
+
+// Classic targets have no super shotgun; tune thresholds for the classic roster.
+const WEAPONS_CLASSIC = {
+  shotgun: { type: 2001, label: 'Shotgun', minTarget: 0 },
+  chaingun: { type: 2002, label: 'Chaingun', minTarget: 10 },
+  rocketLauncher: { type: 2003, label: 'Rocket launcher', minTarget: 18 },
+  plasmaRifle: { type: 2004, label: 'Plasma rifle', minTarget: 26 },
+};
+
+const AMMO = {
+  clip: { type: 2007, label: 'Clip', heavy: false },
+  shells: { type: 2008, label: 'Shells', heavy: false },
+  ammoBox: { type: 2048, label: 'Ammo box', heavy: true },
+  shellsBox: { type: 2049, label: 'Box of shells', heavy: true },
+  rockets: { type: 2010, label: 'Rockets', heavy: true },
+  rocketsBox: { type: 2046, label: 'Box of rockets', heavy: true },
+  cell: { type: 2047, label: 'Cell', heavy: true },
+  cellPack: { type: 17, label: 'Cell pack', heavy: true },
+};
+
+const HEALTH = {
+  stimpack: { type: 2011, label: 'Stimpack' },
+  medikit: { type: 2012, label: 'Medikit' },
+  healthBonus: { type: 2014, label: 'Health bonus' },
+  soulsphere: { type: 2013, label: 'Soulsphere' },
+  megasphere: { type: 83, label: 'Megasphere' },
+};
+
+const ARMOR = {
+  armorBonus: { type: 2015, label: 'Armor bonus' },
+  greenArmor: { type: 2018, label: 'Green armor' },
+  blueArmor: { type: 2019, label: 'Blue armor' },
+};
+
+const OTHER = {
+  backpack: { type: 8, label: 'Backpack' },
+  barrel: { type: 2035, label: 'Explosive barrel' },
+};
+
+function weightedPick(rng, weights) {
+  const r = rng.next();
+  let acc = 0;
+  for (let i = 0; i < weights.length; i++) {
+    acc += weights[i];
+    if (r < acc) return i;
+  }
+  return weights.length - 1;
+}
+
+/**
+ * Place things. Returns array of thing objects (in contract shape) plus
+ * the key placements for progression.
+ */
+export function placeThings(layout, geom, themeDef, params, rng) {
+  const { rooms, roomCells, start, startRoom, keysPlan, monsterTarget } = layout;
+  const { bounds } = geom;
+  const cellSize = layout.cellSize;
+
+  // Room rects in map units.
+  const rects = rooms.map((r) => ({
+    minX: bounds.minX + r.gx * cellSize,
+    maxX: bounds.minX + (r.gx + r.gw) * cellSize,
+    minY: bounds.minY + r.gy * cellSize,
+    maxY: bounds.minY + (r.gy + r.gh) * cellSize,
+  }));
+
+  const things = [];
+  function addThing(x, y, angle, type, kind, label, keyColor = null) {
+    things.push({ x, y, angle, type, flags: 7, kind, label, keyColor });
+  }
+  addThing(start.x, start.y, start.angle, PLAYER_THING, 'player', 'Player 1 start', null);
+  const playerThing = things[0];
+
+  const MIN_SEP = 48;
+  const JITTER = [-8, 0, 8];
+
+  function tryPlace(opts) {
+    const {
+      roomIds,
+      minStartDist = 64,
+      minSep = MIN_SEP,
+      attempts = 120,
+      avoidRooms = [],
+    } = opts;
+    const pool = (roomIds || rooms.map((r) => r.id)).filter((rid) => !avoidRooms.includes(rid));
+    const allowed = pool.length ? pool : rooms.map((r) => r.id);
+    for (let a = 0; a < attempts; a++) {
+      const rid = rng.pick(allowed);
+      const room = rooms[rid];
+      const rect = rects[rid];
+      const cellsOfRoom = roomCells[rid];
+      if (!cellsOfRoom || cellsOfRoom.length === 0) continue;
+      const cellIdx = rng.pick(cellsOfRoom);
+      const cx = cellIdx % layout.width;
+      const cy = Math.floor(cellIdx / layout.width);
+      const jx = rng.pick(JITTER);
+      const jy = rng.pick(JITTER);
+      const x = bounds.minX + cx * cellSize + cellSize / 2 + jx;
+      const y = bounds.minY + cy * cellSize + cellSize / 2 + jy;
+      // >= 24 units from every room wall
+      if (x - rect.minX < 24 || rect.maxX - x < 24) continue;
+      if (y - rect.minY < 24 || rect.maxY - y < 24) continue;
+      // start clearance
+      const dxs = x - playerThing.x;
+      const dys = y - playerThing.y;
+      if (Math.sqrt(dxs * dxs + dys * dys) < minStartDist) continue;
+      // separation from existing things
+      let ok = true;
+      for (let i = 1; i < things.length; i++) {
+        const t = things[i];
+        const dx = x - t.x;
+        const dy = y - t.y;
+        if (dx * dx + dy * dy < minSep * minSep) {
+          ok = false;
+          break;
+        }
+      }
+      if (!ok) continue;
+      return { x, y, roomId: rid };
+    }
+    return null;
+  }
+
+  // --- Keys (must be placed).
+  const keys = [];
+  for (const kp of keysPlan) {
+    const def = KEY_THINGS[kp.color];
+    let pos = tryPlace({ roomIds: [kp.roomId], minStartDist: 64, attempts: 200 });
+    if (!pos) {
+      // Fallback: room center cell center.
+      const room = rooms[kp.roomId];
+      const cx = room.gx + (room.gw >> 1);
+      const cy = room.gy + (room.gh >> 1);
+      pos = {
+        x: bounds.minX + cx * cellSize + cellSize / 2,
+        y: bounds.minY + cy * cellSize + cellSize / 2,
+        roomId: kp.roomId,
+      };
+    }
+    addThing(pos.x, pos.y, 0, def.type, 'key', def.label, kp.color);
+    keys.push({ color: kp.color, x: pos.x, y: pos.y, roomId: kp.roomId });
+  }
+
+  const classic = params.game !== 'doom2';
+
+  // --- Weapons.
+  const weaponPlan = [];
+  const weaponTable = classic ? WEAPONS_CLASSIC : WEAPONS;
+  for (const key of Object.keys(weaponTable)) {
+    const w = weaponTable[key];
+    if (monsterTarget >= w.minTarget) weaponPlan.push(w);
+  }
+  if (weaponPlan.length === 0) weaponPlan.push(weaponTable.shotgun);
+  for (const w of weaponPlan) {
+    const pos = tryPlace({ minStartDist: 96, attempts: 80 });
+    if (pos) addThing(pos.x, pos.y, 0, w.type, 'weapon', w.label, null);
+  }
+
+  // --- Ammo.
+  const ammoCount = Math.max(2, Math.round(monsterTarget * 0.4));
+  const ammoPool = Object.values(AMMO);
+  const lightAmmo = ammoPool.filter((a) => !a.heavy);
+  const heavyAmmo = ammoPool.filter((a) => a.heavy);
+  for (let i = 0; i < ammoCount; i++) {
+    const useHeavy = monsterTarget >= 8 && rng.chance(i % 2 === 1 ? 0.7 : 0.3);
+    const def = rng.pick(useHeavy ? heavyAmmo : lightAmmo);
+    const pos = tryPlace({ minStartDist: 64, attempts: 80 });
+    if (pos) addThing(pos.x, pos.y, 0, def.type, 'ammo', def.label, null);
+  }
+
+  // --- Health.
+  const healthPlan = [];
+  if (monsterTarget > 0) {
+    const n = Math.max(2, Math.round(monsterTarget * 0.25));
+    const pool = [HEALTH.stimpack, HEALTH.medikit, HEALTH.healthBonus];
+    for (let i = 0; i < n; i++) healthPlan.push(rng.pick(pool));
+    if (monsterTarget >= 14) healthPlan.push(HEALTH.soulsphere);
+    if (monsterTarget >= 30) {
+      if (classic) healthPlan.push(HEALTH.soulsphere);
+      else healthPlan.push(HEALTH.megasphere);
+    }
+  } else {
+    healthPlan.push(HEALTH.stimpack, HEALTH.healthBonus);
+  }
+  for (const def of healthPlan) {
+    const pos = tryPlace({ minStartDist: 64, attempts: 80 });
+    if (pos) addThing(pos.x, pos.y, 0, def.type, 'health', def.label, null);
+  }
+
+  // --- Armor.
+  const armorPlan = [];
+  {
+    const n = Math.max(1, Math.round(monsterTarget * 0.12));
+    const pool = [ARMOR.armorBonus, ARMOR.greenArmor];
+    for (let i = 0; i < n; i++) armorPlan.push(rng.pick(pool));
+    if (monsterTarget >= 18) armorPlan.push(ARMOR.blueArmor);
+  }
+  for (const def of armorPlan) {
+    const pos = tryPlace({ minStartDist: 64, attempts: 80 });
+    if (pos) addThing(pos.x, pos.y, 0, def.type, 'armor', def.label, null);
+  }
+
+  // --- Item: backpack when monsters are on.
+  if (monsterTarget >= 12) {
+    const pos = tryPlace({ minStartDist: 96, attempts: 60 });
+    if (pos) addThing(pos.x, pos.y, 0, OTHER.backpack.type, 'item', OTHER.backpack.label, null);
+  }
+
+  // --- Decor: a couple of explosive barrels.
+  {
+    const n = rng.int(2, 4);
+    for (let i = 0; i < n; i++) {
+      const pos = tryPlace({ minStartDist: 160, attempts: 60 });
+      if (pos) addThing(pos.x, pos.y, 0, OTHER.barrel.type, 'decor', OTHER.barrel.label, null);
+    }
+  }
+
+  // --- Monsters.
+  const tierWeights = classic ? MONSTER_TIER_WEIGHTS_CLASSIC : MONSTER_TIER_WEIGHTS_DOOM2;
+  const weights = tierWeights[params.monsters] || tierWeights.medium;
+  const tiers = classic ? MONSTER_TIERS_CLASSIC : MONSTER_TIERS_DOOM2;
+  for (let i = 0; i < monsterTarget; i++) {
+    const tier = weightedPick(rng, weights);
+    const key = rng.pick(tiers[tier]);
+    const def = MONSTER_TYPES[key];
+    // Monsters must be >= 256 units from the player start.
+    let pos = tryPlace({ minStartDist: 256, attempts: 150 });
+    if (!pos) {
+      // Relax separation slightly but keep the 256 start clearance.
+      pos = tryPlace({ minStartDist: 256, attempts: 150, minSep: 40 });
+    }
+    if (!pos) continue;
+    const angle = rng.int(0, 7) * 45;
+    addThing(pos.x, pos.y, angle, def.type, 'monster', def.label, null);
+  }
+
+  const monsters = things.filter((t) => t.kind === 'monster').length;
+  const itemCount = things.filter(
+    (t) => !['player', 'monster', 'key'].includes(t.kind)
+  ).length;
+
+  return {
+    things,
+    progression: {
+      start: { x: start.x, y: start.y, angle: start.angle, roomId: startRoom },
+      exit: geom.exit,
+      keys,
+    },
+    stats: {
+      monsters,
+      items: itemCount,
+      keys: keys.length,
+    },
+  };
+}

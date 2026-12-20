@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Level Forge — procedural map generator for Doom, Ultimate Doom and Doom II</title>
+  <meta name="description" content="Forge a playable vanilla Doom map in your browser and save it as a .WAD. Pick Doom, Ultimate Doom or Doom II, a seed, a circle of hell, a size and a monster level.">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0e0908">
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="./assets/fonts/pirata-one-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/fonts/grenze-gotisch-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/fonts/sometype-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./ui/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#controls">Skip to the forge controls</a>
+
+  <div class="backdrop" aria-hidden="true">
+    <div class="backdrop-glow"></div>
+    <div class="backdrop-embers"></div>
+    <div class="backdrop-grain"></div>
+  </div>
+
+  <div class="shell">
+    <!-- ───────────── Top bar ───────────── -->
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 44 44" width="44" height="44" aria-hidden="true" focusable="false">
+          <path d="M4 41V19.5C4 11 12 6 22 2.5 32 6 40 11 40 19.5V41Z" fill="#17100e" stroke="#7a5340" stroke-width="1.6"/>
+          <path d="M9 38V20.5C9 14 15 10 22 7.2 29 10 35 14 35 20.5V38Z" fill="#0c0807" stroke="#412d25" stroke-width="1.2"/>
+          <path d="M22 13.5 28.4 22 22 30.5 15.6 22Z" fill="#d93c25"/>
+          <ellipse cx="22" cy="22" rx="1.7" ry="3.6" fill="#140b09"/>
+          <circle cx="15" cy="35.2" r="1.1" fill="#f0a13a"/>
+          <circle cx="22" cy="34.2" r="1.3" fill="#f0a13a"/>
+          <circle cx="29" cy="35.2" r="1.1" fill="#f0a13a"/>
+        </svg>
+        <div class="brand-text">
+          <p class="brand-kicker">Procedural hellscapes for Doom</p>
+          <h1 class="brand-title">Level Forge <span class="brand-title-sub" id="brand-sub">Doom II <span aria-hidden="true">·</span> MAP01</span></h1>
+        </div>
+      </div>
+
+      <div class="target" role="radiogroup" aria-labelledby="target-label">
+        <span class="target-label" id="target-label"><span class="target-glyph" aria-hidden="true"></span>Target game</span>
+        <div class="target-opts" id="game-group"></div>
+        <span class="target-blurb" id="game-blurb"></span>
+      </div>
+
+      <div class="top-meta">
+        <span class="core-state" id="core-state" data-state="loading"><span class="led" aria-hidden="true"></span><span id="core-text">Kindling</span></span>
+      </div>
+    </header>
+
+    <!-- ───────────── Workspace ───────────── -->
+    <main class="workspace">
+      <section class="viewport panel" aria-labelledby="viewport-heading">
+        <div class="viewport-bar">
+          <h2 class="viewport-heading" id="viewport-heading"><span class="tick" aria-hidden="true"></span>The Map</h2>
+          <ul class="viewport-tags" aria-label="Current parameters">
+            <li class="vtag vtag-slot"><span class="vtag-k">Replaces</span><span class="vtag-v" id="tag-slot">MAP01</span></li>
+            <li class="vtag vtag-seed"><span class="vtag-k">Seed</span><span class="vtag-v" id="tag-seed">—</span></li>
+            <li class="vtag"><span class="vtag-k">Theme</span><span class="vtag-v" id="tag-theme">—</span></li>
+            <li class="vtag vtag-grid"><span class="vtag-k">Grid</span><span class="vtag-v" id="tag-size">—</span></li>
+            <li class="vtag vtag-wide"><span class="vtag-k">Monsters</span><span class="vtag-v" id="tag-monsters">—</span></li>
+          </ul>
+        </div>
+
+        <div class="map-stage" id="map-stage">
+          <canvas id="map-canvas" role="img" aria-label="Top-down map preview"></canvas>
+
+          <div class="map-caption">
+            <p class="map-caption-kicker" id="caption-kicker">Replaces MAP01</p>
+            <h3 class="map-caption-title" id="caption-name">—</h3>
+            <p class="map-caption-blurb" id="caption-blurb"></p>
+          </div>
+
+          <div class="map-compass" aria-hidden="true">
+            <span>N</span>
+            <svg width="9" height="13" viewBox="0 0 9 13" focusable="false"><path d="M4.5 0 9 13 4.5 9.6 0 13z" fill="currentColor"/></svg>
+          </div>
+
+          <div class="map-foot">
+            <span class="map-dims" id="ov-dims">—</span>
+            <span class="scalebar" aria-hidden="true">
+              <span class="scalebar-fill" id="scalebar-fill"></span>
+              <span class="scalebar-label" id="scalebar-label">512 u</span>
+            </span>
+          </div>
+
+          <div class="map-fallback" id="map-fallback" hidden></div>
+        </div>
+
+        <div class="legend" aria-label="Map legend">
+          <span class="legend-title">Legend</span>
+          <ul class="legend-list">
+            <li class="legend-item">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 1.6 13.6 14 8 11.2 2.4 14z" fill="#f3e7ca" stroke="#0c0807" stroke-width="1.2" stroke-linejoin="round"/></svg>
+              <span>Player start</span>
+            </li>
+            <li class="legend-item">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 1.8 14.2 8 8 14.2 1.8 8z" fill="#e2432c" stroke="#0c0807" stroke-width="1.2"/></svg>
+              <span>Monster</span>
+            </li>
+            <li class="legend-item">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="3" y="3" width="10" height="10" fill="#f0b23a" stroke="#0c0807" stroke-width="1.2"/><rect x="6.6" y="6.6" width="2.8" height="2.8" fill="#0c0807"/></svg>
+              <span>Supply</span>
+            </li>
+            <li class="legend-item">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="4" y="2.5" width="8" height="4.4" fill="#4585e0" stroke="#0c0807" stroke-width="1"/><rect x="4" y="9.1" width="8" height="4.4" fill="#efc23c" stroke="#0c0807" stroke-width="1"/><rect x="12.4" y="9.1" width="2.2" height="4.4" fill="#e2432c" stroke="#0c0807" stroke-width=".8"/></svg>
+              <span>Keycard</span>
+            </li>
+            <li class="legend-item">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 8h12" stroke="#f08f3c" stroke-width="3" stroke-linecap="butt"/><path d="M2.5 4.5v7M13.5 4.5v7" stroke="#f08f3c" stroke-width="2"/></svg>
+              <span>Door</span>
+            </li>
+            <li class="legend-item">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 8h12" stroke="#4585e0" stroke-width="3"/><path d="M2 8h6" stroke="#efc23c" stroke-width="3"/><path d="M8 8h6" stroke="#e2432c" stroke-width="3"/><rect x="5.6" y="5.4" width="4.8" height="5.2" fill="#0c0807" stroke="#f3e7ca" stroke-width="1.2"/></svg>
+              <span>Locked door</span>
+            </li>
+            <li class="legend-item">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="none" stroke="#e2432c" stroke-width="1.8"/><path d="M8 4.9 11.1 8 8 11.1 4.9 8z" fill="#e2432c"/></svg>
+              <span>Exit switch</span>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <aside class="console panel" aria-label="Generator controls">
+        <div class="console-head">
+          <h2 class="console-title">The Forge</h2>
+          <span class="console-sub"><span id="console-slot">MAP01</span> <span aria-hidden="true">·</span> live</span>
+        </div>
+
+        <form class="console-form" id="controls" novalidate autocomplete="off">
+          <div class="console-body">
+            <fieldset class="field">
+              <legend class="field-label"><span class="idx" aria-hidden="true">I</span>Seed</legend>
+              <div class="seed-row">
+                <label class="sr-only" for="seed-input">Level seed, a whole number from 0 to 4294967295</label>
+                <input class="seed-input" id="seed-input" name="seed" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" spellcheck="false" value="1337" title="Type a seed, or step it with ↑ / ↓">
+                <button class="btn btn-steel" id="reroll-btn" type="button" title="Roll a random seed">
+                  <svg viewBox="0 0 18 18" width="16" height="16" aria-hidden="true" focusable="false"><path d="M2.5 5.5h9.2l-2.6-2.6M15.5 12.5H6.3l2.6 2.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"/><rect x="11.6" y="3.2" width="4.6" height="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="1.8" y="10.2" width="4.6" height="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+                  <span>Reroll</span>
+                </button>
+              </div>
+            </fieldset>
+
+            <fieldset class="field">
+              <legend class="field-label"><span class="idx" aria-hidden="true">II</span>Theme</legend>
+              <div class="theme-list" id="theme-list"></div>
+            </fieldset>
+
+            <fieldset class="field">
+              <legend class="field-label"><span class="idx" aria-hidden="true">III</span>Size</legend>
+              <div class="seg" id="size-group"></div>
+            </fieldset>
+
+            <fieldset class="field">
+              <legend class="field-label"><span class="idx" aria-hidden="true">IV</span>Monsters</legend>
+              <div class="seg" id="monster-group"></div>
+            </fieldset>
+
+            <fieldset class="field">
+              <legend class="field-label"><span class="idx" aria-hidden="true">V</span>Locked doors</legend>
+              <label class="switch-row" for="keys-input">
+                <span class="switch-text">
+                  <span class="switch-title">Keycard locks</span>
+                  <span class="switch-detail" id="keys-detail">—</span>
+                </span>
+                <span class="switch-ctl">
+                  <span class="switch-state" id="keys-state">Off</span>
+                  <input class="switch-input" id="keys-input" name="keys" type="checkbox" role="switch">
+                  <span class="switch-track" aria-hidden="true"><span class="switch-knob"></span></span>
+                </span>
+              </label>
+            </fieldset>
+          </div>
+
+          <div class="export">
+            <button class="btn-download" id="download-btn" type="button">
+              <span class="dl-stripes" aria-hidden="true"></span>
+              <svg class="dl-icon" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M10 2v10.2M5.4 8.2 10 12.8l4.6-4.6M3 17h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></svg>
+              <span class="dl-text" id="download-label">Download .WAD</span>
+            </button>
+            <p class="build-status" id="build-status" role="status" aria-live="polite">Load with doom2.wad or freedoom2.wad: -file doom2-map01-123456.wad -warp 01</p>
+          </div>
+        </form>
+      </aside>
+    </main>
+
+    <!-- ───────────── Status bar (the blood strip) ───────────── -->
+    <footer class="statusbar panel" aria-label="Level statistics">
+      <div class="sb-name" aria-hidden="true">
+        <span class="sb-led"></span>
+        <span class="sb-name-main" id="sb-slot">MAP01</span>
+        <span class="sb-name-sub" id="sb-game">Doom II</span>
+      </div>
+      <dl class="sb-metrics">
+        <div class="metric">
+          <dt class="metric-label">Rooms</dt>
+          <dd class="metric-value" id="stat-rooms">—</dd>
+        </div>
+        <div class="metric">
+          <dt class="metric-label">Sectors</dt>
+          <dd class="metric-value" id="stat-sectors">—</dd>
+        </div>
+        <div class="metric">
+          <dt class="metric-label">Monsters</dt>
+          <dd class="metric-value" id="stat-monsters">—</dd>
+        </div>
+        <div class="metric">
+          <dt class="metric-label">Items</dt>
+          <dd class="metric-value" id="stat-items">—</dd>
+        </div>
+        <div class="metric">
+          <dt class="metric-label">Keys</dt>
+          <dd class="metric-value" id="stat-keys">—</dd>
+        </div>
+      </dl>
+      <div class="sb-aux">
+        <div class="sb-keys">
+          <span class="sb-aux-label">Keycards</span>
+          <span class="pip" data-key="blue" id="pip-blue">B</span>
+          <span class="pip" data-key="yellow" id="pip-yellow">Y</span>
+          <span class="pip" data-key="red" id="pip-red">R</span>
+        </div>
+        <div class="sb-exit">
+          <span class="sb-aux-label">Exit</span>
+          <span class="exit-tag" id="stat-exit">—</span>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <noscript>
+    <p class="noscript">Level Forge needs JavaScript to build levels in your browser. Enable it and reload.</p>
+  </noscript>
+
+  <script type="module" src="./ui/app.js"></script>
+</body>
+</html>

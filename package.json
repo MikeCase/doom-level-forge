@@ -1,0 +1,13 @@
+{
+  "name": "doom-map-gen",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Procedural vanilla Doom level generator (Doom, Ultimate Doom, Doom II) — browser ESM, zero build, zero dependencies.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test",
+    "verify": "node scripts/verify_wad.mjs",
+    "check:textures": "node scripts/check_textures.mjs"
+  }
+}
