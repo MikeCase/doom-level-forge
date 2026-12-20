@@ -324,7 +324,7 @@ function start(g) {
     if (!consoleEl || !consoleBody) return;
     const overflow = consoleBody.scrollHeight - consoleBody.clientHeight;
     const below = overflow - consoleBody.scrollTop;
-    consoleEl.classList.toggle('can-scroll', overflow > 6 && below > 6);
+    consoleEl.classList.toggle('can-scroll', overflow > 2 && below > 2);
   }
   function queueCue() {
     if (cueQueued) return;

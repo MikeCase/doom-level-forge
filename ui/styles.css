@@ -1,7 +1,8 @@
 /* ════════════════════════════════════════════════════════════════════
    LEVEL FORGE — infernal grimoire aesthetic
-   Fonts: Pirata One (blackletter display) · Grenze Gotisch (engraved
-   gothic serif) · Sometype Mono (typewriter readouts)
+   Fonts: Sometype Mono (all controls, labels, readouts and body text) ·
+   Pirata One (sparing blackletter accent: wordmark, map title, slot
+   nameplate and metric numerals only).
    Surfaces: charred stone & blackened iron, blood-red strip, ember and
    brimstone accents, bone highlights. Original CSS/SVG only.
    ════════════════════════════════════════════════════════════════════ */
@@ -10,13 +11,6 @@
   font-family: "Pirata One";
   src: url("../assets/fonts/pirata-one-latin.woff2") format("woff2");
   font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Grenze Gotisch";
-  src: url("../assets/fonts/grenze-gotisch-latin.woff2") format("woff2");
-  font-weight: 400 900;
   font-style: normal;
   font-display: swap;
 }
@@ -59,8 +53,7 @@
   --yellow: oklch(0.86 0.155 93);
   --keyred: oklch(0.63 0.225 27);
 
-  --font-black: "Pirata One", "Grenze Gotisch", "Palatino Linotype", Georgia, serif;
-  --font-goth: "Grenze Gotisch", "Pirata One", "Palatino Linotype", Georgia, "Times New Roman", serif;
+  --font-black: "Pirata One", "Palatino Linotype", Georgia, serif;
   --font-mono: "Sometype Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
   --shadow-panel: 0 3px 0 oklch(0.03 0.004 28 / 0.9), 0 24px 44px -22px oklch(0 0 0 / 0.92), 0 0 70px -28px oklch(0.56 0.22 27 / 0.3);
@@ -399,20 +392,20 @@ body {
 }
 .target-opt:hover > .game-face { color: var(--bone); filter: brightness(1.16); }
 .game-name {
-  font-family: var(--font-goth);
-  font-weight: 600;
-  font-size: 17px;
-  line-height: 0.98;
-  letter-spacing: 0.05em;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.1;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   text-wrap: balance;
 }
 .game-sub {
   font-family: var(--font-mono);
   font-weight: 600;
-  font-size: 8.5px;
+  font-size: 9.5px;
   line-height: 1.25;
-  letter-spacing: 0.13em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--mute);
   white-space: nowrap;
@@ -428,7 +421,7 @@ body {
     inset 0 -2px 0 oklch(0.2 0.08 25 / 0.55),
     0 4px 0 oklch(0.03 0.004 28 / 0.9),
     0 12px 22px -10px oklch(0.62 0.22 30 / 0.65);
-  text-shadow: 0 2px 0 oklch(0.17 0.07 25 / 0.8);
+  text-shadow: 0 1px 0 oklch(0.17 0.07 25 / 0.85);
 }
 .target-opt:has(input:checked) .game-sub { color: oklch(0.95 0.09 70); }
 .target-opt:has(input:focus-visible) > .game-face { outline: 2px solid var(--brim-hi); outline-offset: 3px; }
@@ -441,7 +434,7 @@ body {
   min-width: 0;
   max-width: 218px;
   overflow: hidden;
-  font-size: 10px;
+  font-size: 10.5px;
   line-height: 1.3;
   color: var(--mute);
 }
@@ -468,6 +461,7 @@ body {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 4px 12px;
+  min-height: 36px;
   padding: 6px 12px 6px 13px;
   background: linear-gradient(180deg, oklch(0.27 0.02 30), oklch(0.19 0.014 30));
   border-bottom: 1px solid oklch(0.05 0.006 28);
@@ -476,15 +470,16 @@ body {
 .viewport-heading {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   margin: 0;
-  font-family: var(--font-black);
-  font-weight: 400;
-  font-size: 26px;
-  line-height: 1.05;
-  letter-spacing: 0.015em;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.2;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
   color: var(--bone);
-  text-shadow: 0 2px 0 oklch(0.04 0.004 28 / 0.9), 0 0 16px oklch(0.62 0.21 32 / 0.3);
+  text-shadow: 0 1px 0 oklch(0.04 0.004 28 / 0.9), 0 0 14px oklch(0.62 0.21 32 / 0.28);
 }
 .tick {
   width: 8px;
@@ -731,14 +726,15 @@ body {
   box-shadow: 0 0 0 2px var(--iron-lo), 0 0 34px -8px oklch(0.62 0.22 30 / 0.6);
 }
 .map-fallback-title {
-  margin: 0 0 6px;
-  font-family: var(--font-black);
-  font-weight: 400;
-  font-size: 28px;
-  line-height: 1.05;
-  letter-spacing: 0.02em;
+  margin: 0 0 8px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.3;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
   color: var(--blood-hi);
-  text-shadow: 0 2px 0 oklch(0.04 0.004 28 / 0.9);
+  text-shadow: 0 1px 0 oklch(0.04 0.004 28 / 0.9);
 }
 .map-fallback-text {
   margin: 0;
@@ -804,20 +800,34 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  min-height: 36px;
   padding: 5px 12px 5px 13px;
   background: linear-gradient(180deg, oklch(0.27 0.02 30), oklch(0.19 0.014 30));
   border-bottom: 1px solid oklch(0.05 0.006 28);
   box-shadow: inset 0 1px 0 oklch(0.52 0.05 36 / 0.34);
 }
 .console-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
   margin: 0;
-  font-family: var(--font-black);
-  font-weight: 400;
-  font-size: 26px;
-  line-height: 1.05;
-  letter-spacing: 0.015em;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1.2;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
   color: var(--bone);
-  text-shadow: 0 2px 0 oklch(0.04 0.004 28 / 0.9), 0 0 16px oklch(0.62 0.21 32 / 0.3);
+  text-shadow: 0 1px 0 oklch(0.04 0.004 28 / 0.9), 0 0 14px oklch(0.62 0.21 32 / 0.28);
+}
+.console-title::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  background: var(--blood-hi);
+  transform: rotate(45deg);
+  box-shadow: 0 0 10px oklch(0.65 0.225 30 / 0.75);
 }
 .console-sub {
   font-size: 10px;
@@ -836,10 +846,10 @@ body {
 .console-body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   flex: 1 1 auto;
   min-height: 0;
-  padding: 7px 12px;
+  padding: 8px 12px;
   overflow-y: auto;
 }
 .console-body::-webkit-scrollbar { width: 11px; }
@@ -863,10 +873,10 @@ body {
   width: 100%;
   margin: 0 0 2px;
   padding: 0;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1.3;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.15em;
   text-transform: uppercase;
   color: var(--bone-dim);
 }
@@ -962,8 +972,8 @@ body {
   grid-template-columns: 20px minmax(0, 1fr) 11px;
   align-items: center;
   gap: 11px;
-  min-height: 44px;
-  padding: 4px 10px 4px 9px;
+  min-height: 46px;
+  padding: 5px 10px 5px 9px;
   background: oklch(0.185 0.013 30);
   border: 1px solid oklch(0.3 0.024 32);
   border-radius: 3px;
@@ -985,11 +995,11 @@ body {
 }
 .theme-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .theme-name {
-  font-family: var(--font-goth);
-  font-weight: 600;
-  font-size: 18px;
-  line-height: 1.02;
-  letter-spacing: 0.055em;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.1;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
   color: var(--bone);
   transition: color 0.12s ease, text-shadow 0.12s ease;
@@ -1053,12 +1063,12 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
+  min-height: 46px;
   padding: 0 4px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.1;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   text-align: center;
   text-transform: uppercase;
   color: var(--bone-dim);
@@ -1093,8 +1103,8 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 46px;
-  padding: 4px 10px 4px 11px;
+  min-height: 48px;
+  padding: 5px 10px 5px 11px;
   background: oklch(0.185 0.013 30);
   border: 1px solid oklch(0.3 0.024 32);
   border-radius: 3px;
@@ -1106,15 +1116,15 @@ body {
 .switch-row:hover { background: oklch(0.225 0.016 30); }
 .switch-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .switch-title {
-  font-family: var(--font-goth);
-  font-weight: 600;
-  font-size: 18px;
-  line-height: 1.02;
-  letter-spacing: 0.055em;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.1;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
   color: var(--bone);
 }
-.switch-detail { font-size: 10.5px; line-height: 1.3; color: var(--mute); }
+.switch-detail { font-size: 11px; line-height: 1.3; color: var(--mute); }
 .switch-ctl {
   position: relative;
   display: flex;
@@ -1213,13 +1223,14 @@ body {
   gap: 10px;
   width: 100%;
   min-height: 56px;
-  padding: 6px 16px 0;
+  padding: 0 16px;
   overflow: hidden;
-  font-family: var(--font-black);
-  font-weight: 400;
-  font-size: 31px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 18px;
   line-height: 1;
-  letter-spacing: 0.015em;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
   color: var(--bone);
   background: linear-gradient(180deg, oklch(0.62 0.21 30) 0%, oklch(0.52 0.21 27) 50%, oklch(0.39 0.17 25) 100%);
   border: 1px solid oklch(0.07 0.006 28);
@@ -1231,7 +1242,7 @@ body {
     0 0 0 3px oklch(0.46 0.055 32 / 0.65),
     0 4px 0 oklch(0.03 0.004 28 / 0.9),
     0 18px 30px -14px oklch(0.62 0.22 30 / 0.6);
-  text-shadow: 0 2px 0 oklch(0.17 0.07 25 / 0.85);
+  text-shadow: 0 2px 0 oklch(0.17 0.07 25 / 0.9), 0 0 14px oklch(0.3 0.12 26 / 0.4);
   cursor: pointer;
   touch-action: manipulation;
   transition: filter 0.12s ease, transform 0.07s ease, box-shadow 0.07s ease;
@@ -1249,7 +1260,7 @@ body {
 .btn-download:disabled { cursor: progress; filter: saturate(0.78) brightness(0.9); }
 .btn-download .dl-icon,
 .btn-download .dl-text { position: relative; z-index: 1; }
-.dl-icon { flex: none; margin-top: -2px; }
+.dl-icon { flex: none; }
 .dl-stripes {
   position: absolute;
   inset: 0;
@@ -1321,11 +1332,11 @@ body {
 }
 .sb-name-sub {
   margin-top: 4px;
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.19em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: oklch(0.86 0.055 62);
+  color: oklch(0.9 0.05 62);
   white-space: nowrap;
 }
 .sb-metrics {
@@ -1486,7 +1497,7 @@ body {
 }
 
 /* ── Responsive ─────────────────────────────────────────────────────── */
-@media (max-width: 1399px) {
+@media (max-width: 1210px) {
   .target-blurb { display: none; }
 }
 
@@ -1494,13 +1505,12 @@ body {
 @media (max-width: 1180px) {
   .brand-title-sub { display: none; }
   .target { gap: 8px; }
-  .target-opt > .game-face { padding-left: 9px; padding-right: 9px; }
-  .game-name { font-size: 16px; }
+  .target-opt > .game-face { padding-left: 11px; padding-right: 11px; }
   .legend-list { gap: 6px 12px; }
 }
 
 @media (max-width: 980px) {
-  .topbar { grid-template-columns: minmax(0, 1fr) auto; row-gap: 9px; }
+  .topbar { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
   .brand { grid-column: 1; grid-row: 1; }
   .top-meta { grid-column: 2; grid-row: 1; }
   .target {
@@ -1509,14 +1519,13 @@ body {
     justify-self: stretch;
     flex-direction: column;
     align-items: stretch;
-    gap: 5px;
+    gap: 4px;
   }
   .target-label { align-self: flex-start; }
   .target-opts { width: 100%; }
   .target-blurb { display: block; max-width: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .target-opt > .game-face { padding-left: 12px; padding-right: 12px; }
-  .game-name { font-size: 17px; }
-  .workspace { grid-template-columns: minmax(0, 1fr) 348px; gap: 12px; }
+  .workspace { grid-template-columns: minmax(0, 1fr) 360px; gap: 12px; }
   .metric { padding-left: 12px; }
   .sb-name { padding-right: 24px; }
 }
@@ -1584,11 +1593,11 @@ body {
   .brand-title { font-size: 34px; }
   .brand-kicker { font-size: 9px; letter-spacing: 0.12em; }
   .viewport-bar { padding: 5px 8px; gap: 4px 8px; }
-  .viewport-heading { font-size: 22px; gap: 8px; }
+  .viewport-heading { font-size: 13px; gap: 8px; }
   .vtag { font-size: 9px; padding: 2px 6px; gap: 4px; }
   .vtag-wide, .vtag-grid { display: none; }
-  .game-name { font-size: 16px; }
-  .target-opt > .game-face { padding: 4px 8px 3px; min-height: 48px; }
+  .game-name { font-size: 13px; letter-spacing: 0.04em; }
+  .target-opt > .game-face { padding: 4px 6px 3px; min-height: 48px; }
   .map-stage { height: clamp(310px, 56vh, 460px); }
   .map-caption { top: 9px; left: 11px; max-width: 70%; }
   .map-caption-kicker { display: none; }
@@ -1603,11 +1612,11 @@ body {
   .legend-item { font-size: 9.5px; gap: 4px; letter-spacing: 0.04em; }
   .legend-title { font-size: 9px; padding: 1px 6px; }
   .console-head { padding: 5px 9px 5px 10px; }
-  .console-title { font-size: 23px; }
+  .console-title { font-size: 13px; }
   .console-sub { font-size: 9px; }
   .console-body { padding: 9px 10px 9px; }
   .export { padding: 8px 10px 9px; }
-  .btn-download { font-size: 28px; min-height: 56px; }
+  .btn-download { font-size: 16px; min-height: 56px; letter-spacing: 0.12em; }
   .theme-opt { grid-template-columns: 19px minmax(0, 1fr) 8px; gap: 9px; }
   .theme-swatch { width: 19px; height: 28px; }
   .seed-input { font-size: 18px; }
@@ -1625,7 +1634,7 @@ body {
 }
 
 /* Short desktop windows: tighten the deck so it still fits, fade cue if it cannot */
-@media (min-width: 861px) and (max-height: 830px) {
+@media (min-width: 861px) and (max-height: 890px) {
   .shell { gap: 7px; padding-top: 8px; padding-bottom: 8px; }
   .topbar { min-height: 42px; padding-top: 10px; padding-bottom: 0; }
   .brand-title { font-size: 30px; }
@@ -1635,22 +1644,22 @@ body {
   .metric { padding: 6px 8px 6px 16px; }
   .sb-aux { padding: 6px 15px 6px 16px; }
   .sb-name { padding: 6px 24px 6px 15px; }
-  .console-head, .viewport-bar { padding-top: 3px; padding-bottom: 3px; }
-  .console-title, .viewport-heading { font-size: 23px; }
+  .console-head, .viewport-bar { min-height: 28px; padding-top: 3px; padding-bottom: 3px; }
+  .console-title, .viewport-heading { font-size: 13px; }
   .target-opt > .game-face { min-height: 42px; padding: 2px 13px 2px; }
-  .game-name { font-size: 16px; }
-  .console-body { gap: 3px; padding: 5px 12px 4px; }
-  .field-label { margin-bottom: 1px; font-size: 9.5px; }
+  .game-name { font-size: 13px; }
+  .theme-name, .switch-title { font-size: 12.5px; }
+  .console-body { gap: 3px; padding: 5px 12px 3px; }
+  .field-label { margin-bottom: 1px; font-size: 10px; }
   .seed-input { height: 40px; font-size: 17px; }
   .btn { min-height: 40px; }
   .theme-list { gap: 3px; }
   .theme-opt { min-height: 37px; padding: 2px 10px 2px 9px; }
   .theme-swatch { height: 25px; }
-  .theme-name, .switch-title { font-size: 16.5px; }
   .seg-opt > span { min-height: 40px; }
   .switch-row { min-height: 40px; }
   .export { padding: 5px 12px 6px; gap: 4px; }
-  .btn-download { min-height: 48px; font-size: 26px; }
+  .btn-download { min-height: 48px; font-size: 16px; }
   .build-status { min-height: 2.45em; }
 }
 

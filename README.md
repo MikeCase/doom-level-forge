@@ -112,7 +112,7 @@ it works under `https://<user>.github.io/<repo>/`.
 - `vendor/zdbsp-wasm/`: [ZDBSP](https://github.com/ZDoom/zdbsp) (Randy Heit et al.) compiled
   to WebAssembly, from the `zdbsp-wasm` npm package v0.1.0 — **GPL-2.0**; the license text
   is in `vendor/zdbsp-wasm/COPYING`. Source: upstream ZDBSP plus the package's wrapper.
-- Fonts: Pirata One, Grenze Gotisch, Sometype Mono — SIL Open Font License 1.1
+- Fonts: Pirata One, Sometype Mono — SIL Open Font License 1.1
   (`assets/fonts/licenses/`).
 - Doom is a trademark of id Software / ZeniMax. This is a fan tool; it ships no Doom assets.
   You supply your own IWAD (or Freedoom).
