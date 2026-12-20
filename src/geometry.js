@@ -11,7 +11,8 @@ export const DOOR_TRACK_TEXTURE = 'DOORTRAK';
  * Deterministic for a given layout + rng stream.
  */
 export function buildGeometry(layout, themeDef, rng) {
-  const { width: W, height: H, cells, sectorDefs, doorBySector } = layout;
+  void rng; // geometry is fully deterministic from layouts + curated looks
+  const { width: W, height: H, cells, sectorDefs, doorBySector, sectorWall, sectorTrim } = layout;
   const minX = -(W * CELL_SIZE) / 2;
   const minY = -(H * CELL_SIZE) / 2;
 
@@ -155,7 +156,7 @@ export function buildGeometry(layout, themeDef, rng) {
         back = -1;
         kind = 'wall';
         lock = null;
-        const middle = sdS.kind === 'door' ? DOOR_TRACK_TEXTURE : rng.pick(themeDef.walls);
+        const middle = sdS.kind === 'door' ? DOOR_TRACK_TEXTURE : sectorWall[s];
         front = addSide(s, '-', '-', middle);
       } else {
         flags = 4; // ML_TWOSIDED
@@ -175,8 +176,17 @@ export function buildGeometry(layout, themeDef, rng) {
           special = 0;
           kind = 'portal';
           lock = null;
-          const upper = sdS.ceiling !== sdT.ceiling ? rng.pick(themeDef.upper) : '-';
-          const lower = sdS.floor !== sdT.floor ? rng.pick(themeDef.supports) : '-';
+          // Trim from the adjoining look, deterministic and identical on both
+          // sidedefs. Room present -> that room's trim; corridor/corridor ->
+          // corridor trim; two rooms (never adjacent in practice) -> lower id.
+          let trim;
+          const sCorr = sdS.kind === 'corridor';
+          const tCorr = sdT.kind === 'corridor';
+          if (sCorr && tCorr) trim = themeDef.corridor.trim;
+          else if (!sCorr && !tCorr) trim = sectorTrim[s < t ? s : t];
+          else trim = sCorr ? sectorTrim[t] : sectorTrim[s];
+          const upper = sdS.ceiling !== sdT.ceiling ? trim : '-';
+          const lower = sdS.floor !== sdT.floor ? trim : '-';
           front = addSide(s, upper, lower, '-');
           back = addSide(t, upper, lower, '-');
         }

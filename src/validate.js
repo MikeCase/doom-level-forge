@@ -1,6 +1,6 @@
 // Cheap structural self-checks for a LevelModel. Returns an array of errors.
 
-import { GAMES, isValidMapName, pickMapName } from './params.js';
+import { GAMES, isValidMapName, pickMapName, isLiquidFlat, hazardSpecialForFlat } from './params.js';
 
 const I16_MIN = -32768;
 const I16_MAX = 32767;
@@ -65,6 +65,22 @@ export function checkModel(model) {
     if (s.kind !== 'door' && s.ceiling < 96) err(`sector ${i} ceiling below 96`);
     if (s.light < 96 || s.light > 240) err(`sector ${i} light ${s.light} out of 96..240`);
     if (s.light < 0 || s.light > 255) err(`sector ${i} light invalid`);
+    // Hazards: liquid floors must carry the matching vanilla special; only
+    // 0 / 5 / 7 (or 9 secret) are allowed; corridors/doors/exit stay safe.
+    const liquid = isLiquidFlat(s.floorFlat);
+    if (![0, 5, 7, 9].includes(s.special)) err(`sector ${i} unknown special ${s.special}`);
+    if (liquid) {
+      const want = hazardSpecialForFlat(s.floorFlat);
+      if (s.special !== want) {
+        err(`sector ${i} liquid floor ${s.floorFlat} needs special ${want}, got ${s.special}`);
+      }
+      if (s.kind !== 'room') err(`sector ${i} liquid floor in ${s.kind} sector`);
+    } else if (s.special === 5 || s.special === 7) {
+      err(`sector ${i} non-liquid floor ${s.floorFlat} has damage special ${s.special}`);
+    }
+    if ((s.kind === 'corridor' || s.kind === 'door') && s.special !== 0) {
+      err(`sector ${i} ${s.kind} must be safe (special ${s.special})`);
+    }
   });
 
   // linedefs
@@ -213,6 +229,35 @@ export function checkModel(model) {
     if (t.x < I16_MIN || t.x > I16_MAX || t.y < I16_MIN || t.y > I16_MAX) err(`thing ${t.label} out of i16`);
   }
   if (rooms.length === 0) err('no rooms');
+
+  // Start/exit rooms safe; each hazard room has exactly one radiation suit.
+  if (progression && progression.start && Array.isArray(rooms)) {
+    const startRoom = rooms.find((r) => r.id === progression.start.roomId);
+    const exitRoom = rooms.find((r) => r.id === progression.exit.roomId);
+    for (const [label, room] of [['start', startRoom], ['exit', exitRoom]]) {
+      if (!room) {
+        err(`${label} room missing`);
+        continue;
+      }
+      const sec = sectors[room.sectorId];
+      if (!sec || isLiquidFlat(sec.floorFlat) || sec.special !== 0) {
+        err(`${label} room ${room.id} is not safe`);
+      }
+    }
+    for (const r of rooms) {
+      const sec = sectors[r.sectorId];
+      if (!sec || !isLiquidFlat(sec.floorFlat)) continue;
+      const cs = model.cellSize;
+      const x0 = bounds.minX + r.gx * cs;
+      const x1 = x0 + r.gw * cs;
+      const y0 = bounds.minY + r.gy * cs;
+      const y1 = y0 + r.gh * cs;
+      const suits = things.filter(
+        (t) => t.type === 2024 && t.x >= x0 && t.x < x1 && t.y >= y0 && t.y < y1
+      );
+      if (suits.length !== 1) err(`hazard room ${r.id} has ${suits.length} radiation suits`);
+    }
+  }
 
   return errors;
 }

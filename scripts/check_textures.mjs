@@ -97,13 +97,15 @@ export function themeNames(game = 'doom2') {
   const flats = new Set();
   for (const t of THEME_DEFS) {
     const def = getThemeDef(t.id, game);
-    for (const key of ['walls', 'supports', 'upper']) {
-      for (const n of def[key] || []) textures.add(n);
+    const looks = [def.corridor, ...def.rooms];
+    for (const look of looks) {
+      textures.add(look.wall);
+      textures.add(look.trim);
+      flats.add(look.floor);
+      flats.add(look.ceiling);
     }
     textures.add(def.doorFace);
     textures.add(def.exitTex);
-    for (const n of def.floorFlats || []) flats.add(n);
-    for (const n of def.ceilFlats || []) flats.add(n);
   }
   // Fixed engine textures used by the generator for all targets.
   textures.add('DOORTRAK');

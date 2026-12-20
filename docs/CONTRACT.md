@@ -148,6 +148,24 @@ Anything the UI needs must be in the model above; the UI does not read internals
   supports, steps, door faces, exit switch (`SW1EXIT`/theme equivalent, middle texture,
   special 11 S1 Exit level, one-sided), door track `DOORTRAK` on door-cell side walls.
   Texture/flat names must exist in both `doom2.wad` and `freedoom2.wad`.
+- **Texture cohesion (curated looks, not random pools)**: a theme is a designed texturing
+  scheme, not a bag of textures picked per wall. Each theme defines **one corridor look**
+  (all corridor sectors share the same wall / floor / ceiling / trim) and **3–4 curated room
+  looks** — each look is a known-good Doom combination: wall texture (1 primary, optionally
+  a close sibling variant), floor flat, ceiling flat, trim/step texture, light range, and
+  optional hazard. Every wall of a room sector uses that room's single look (never a random
+  texture per wall segment); floor/ceiling flats and light come from the look too. Two-sided
+  portal upper/lower textures use the adjoining look's trim deterministically and identically
+  on both sidedefs (no per-line random pick). Door faces, lock faces, exit switch and
+  `DOORTRAK` stay theme-wide. Classic (`doom1`/`ultimate`) overrides keep the same look
+  concepts using classic-valid texture/flat names.
+- **Hazards (Doom lore)**: any sector whose floor flat is a damaging liquid (`NUKAGE*`,
+  `SLIME*`, `LAVA*`) MUST carry a damaging sector special — use only vanilla-known values:
+  `5` = 10 hp/s (hellslime/lava), `7` = 5 hp/s (nukage/slime) — never `0`; non-liquid flats
+  and all other sectors get `0` (or `9` secret), never unknown specials. Liquid rooms are a
+  deliberate curated hazard look (at most one liquid look per theme); the player start room,
+  exit room and all corridors are safe. Each hazard room gets a radiation shielding suit
+  pickup (thing 2024, verified in the target IWAD).
 - **Doors**: a door is a **1-cell-deep slice across the full 2-cell corridor width (128
   units × 64 deep)**, all slice cells in one door sector with `ceiling === floor`; the
   corridor cells on both sides of the slice belong to the same open corridor sector. Door

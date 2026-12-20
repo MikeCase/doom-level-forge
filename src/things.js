@@ -100,6 +100,7 @@ const ARMOR = {
 const OTHER = {
   backpack: { type: 8, label: 'Backpack' },
   barrel: { type: 2035, label: 'Explosive barrel' },
+  radSuit: { type: 2024, label: 'Radiation suit' },
 };
 
 function weightedPick(rng, weights) {
@@ -117,7 +118,7 @@ function weightedPick(rng, weights) {
  * the key placements for progression.
  */
 export function placeThings(layout, geom, themeDef, params, rng) {
-  const { rooms, roomCells, start, startRoom, keysPlan, monsterTarget } = layout;
+  const { rooms, roomCells, start, startRoom, keysPlan, monsterTarget, hazardRooms } = layout;
   const { bounds } = geom;
   const cellSize = layout.cellSize;
 
@@ -204,6 +205,45 @@ export function placeThings(layout, geom, themeDef, params, rng) {
     }
     addThing(pos.x, pos.y, 0, def.type, 'key', def.label, kp.color);
     keys.push({ color: kp.color, x: pos.x, y: pos.y, roomId: kp.roomId });
+  }
+
+  // Fallback: scan every room cell centre with no jitter for a free spot.
+  function fallbackInRoom(rid, minStartDist, minSep) {
+    const rect = rects[rid];
+    for (const cellIdx of roomCells[rid] || []) {
+      const cx = cellIdx % layout.width;
+      const cy = Math.floor(cellIdx / layout.width);
+      const x = bounds.minX + cx * cellSize + cellSize / 2;
+      const y = bounds.minY + cy * cellSize + cellSize / 2;
+      if (x - rect.minX < 24 || rect.maxX - x < 24) continue;
+      if (y - rect.minY < 24 || rect.maxY - y < 24) continue;
+      if (Math.hypot(x - playerThing.x, y - playerThing.y) < minStartDist) continue;
+      let ok = true;
+      for (let i = 1; i < things.length; i++) {
+        if (Math.hypot(x - things[i].x, y - things[i].y) < minSep) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) return { x, y, roomId: rid };
+    }
+    const room = rooms[rid];
+    const cx = room.gx + (room.gw >> 1);
+    const cy = room.gy + (room.gh >> 1);
+    return {
+      x: bounds.minX + cx * cellSize + cellSize / 2,
+      y: bounds.minY + cy * cellSize + cellSize / 2,
+      roomId: rid,
+    };
+  }
+
+  // --- Radiation shielding suits: one per curated hazard room.
+  const hazardSuits = [];
+  for (const hz of hazardRooms || []) {
+    let pos = tryPlace({ roomIds: [hz.roomId], minStartDist: 64, attempts: 220 });
+    if (!pos) pos = fallbackInRoom(hz.roomId, 64, 40);
+    addThing(pos.x, pos.y, 0, OTHER.radSuit.type, 'item', OTHER.radSuit.label, null);
+    hazardSuits.push({ roomId: hz.roomId, x: pos.x, y: pos.y });
   }
 
   const classic = params.game !== 'doom2';

@@ -720,35 +720,61 @@ export function planLayout(rng, params, sizeDef, themeDef) {
   for (const d of doorPlan) doorBySector.set(d.sectorId, d);
   const totalSectors = firstDoorSector + doorPlan.length;
 
-  // --- Sector definitions.
+  // --- Sector definitions from curated theme looks.
+  // Every corridor sector shares the single corridor look. Rooms cycle
+  // through the curated room looks (good spread); start/exit rooms are
+  // reassigned to a safe look if the cycle would give them a hazard look.
   const sectorDefs = new Array(totalSectors);
-  const corridorFloorFlat = themeDef.floorFlats[0];
-  const corridorCeilingFlat = themeDef.ceilFlats[0];
-  const corridorLight = Math.round(
-    (themeDef.light[0] + Math.min(themeDef.light[1], themeDef.light[0] + 64)) / 16
-  ) * 8;
-  const clampedCorridorLight = Math.max(96, Math.min(240, corridorLight));
+  const sectorTrim = new Array(totalSectors).fill(themeDef.corridor.trim);
+  const sectorWall = new Array(totalSectors).fill(themeDef.corridor.wall);
+  const corridorLook = themeDef.corridor;
+  const corridorFloorFlat = corridorLook.floor;
+  const corridorCeilingFlat = corridorLook.ceiling;
+  const corridorLightRaw = Math.round(rng.int(corridorLook.light[0], corridorLook.light[1]) / 8) * 8;
+  const clampedCorridorLight = Math.max(96, Math.min(240, corridorLightRaw));
+
+  const lookList = themeDef.rooms;
+  const lookOrder = rng.shuffle(lookList.map((_, i) => i));
+  const safeLookIdx = lookList.map((l, i) => (l.hazard ? -1 : i)).filter((i) => i >= 0);
+  const lookUseCount = new Array(lookList.length).fill(0);
+  const roomLookIdx = new Array(rooms.length).fill(0);
+  if (safeLookIdx.length === 0) return null;
+  for (const r of rooms) {
+    let li = lookOrder[r.id % lookList.length];
+    if (lookList[li].hazard && (r.id === startRoom || r.id === exitRoom)) {
+      // Reassign deterministically to the least-used safe look.
+      li = safeLookIdx.reduce((best, cur) => (lookUseCount[cur] < lookUseCount[best] ? cur : best), safeLookIdx[0]);
+    }
+    roomLookIdx[r.id] = li;
+    lookUseCount[li]++;
+  }
+  const hazardRooms = [];
 
   for (const r of rooms) {
+    const look = lookList[roomLookIdx[r.id]];
     const roll = rng.next();
     const floor = roll < 0.22 ? 16 : roll < 0.38 ? -16 : 0;
-    const ceilMin = Math.max(112, themeDef.ceilMin || 112);
-    const ceilMax = themeDef.ceilMax || 256;
+    const ceilMin = Math.max(112, look.ceil[0]);
+    const ceilMax = Math.max(ceilMin, look.ceil[1]);
     let ceiling = Math.round(rng.int(ceilMin, ceilMax) / 8) * 8;
     ceiling = Math.min(320, Math.max(96, ceiling));
     if (ceiling < floor + 96) ceiling = floor + 96;
-    const light = Math.round(rng.int(themeDef.light[0], themeDef.light[1]) / 8) * 8;
+    const light = Math.round(rng.int(look.light[0], look.light[1]) / 8) * 8;
+    const hazard = look.hazard || null;
     sectorDefs[r.id] = {
       id: r.id,
       floor,
       ceiling,
-      floorFlat: rng.pick(themeDef.floorFlats),
-      ceilingFlat: rng.pick(themeDef.ceilFlats),
+      floorFlat: look.floor,
+      ceilingFlat: look.ceiling,
       light: Math.max(96, Math.min(240, light)),
-      special: 0,
+      special: hazard ? hazard.special : 0,
       tag: 0,
       kind: r.id === exitRoom ? 'exit' : 'room',
     };
+    sectorTrim[r.id] = look.trim;
+    sectorWall[r.id] = look.wall;
+    if (hazard) hazardRooms.push({ roomId: r.id, special: hazard.special, lookId: look.id });
   }
   for (let ci = 0; ci < comps.length; ci++) {
     const sid = compSectorIds[ci];
@@ -763,6 +789,8 @@ export function planLayout(rng, params, sizeDef, themeDef) {
       tag: 0,
       kind: 'corridor',
     };
+    sectorTrim[sid] = corridorLook.trim;
+    sectorWall[sid] = corridorLook.wall;
   }
   for (const d of doorPlan) {
     sectorDefs[d.sectorId] = {
@@ -776,6 +804,8 @@ export function planLayout(rng, params, sizeDef, themeDef) {
       tag: 0,
       kind: 'door',
     };
+    sectorTrim[d.sectorId] = corridorLook.trim;
+    sectorWall[d.sectorId] = corridorLook.wall;
   }
 
   // --- Start position & angle (facing exit).
@@ -813,6 +843,10 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     rooms,
     roomCells,
     sectorDefs,
+    sectorTrim,
+    sectorWall,
+    roomLookIdx,
+    hazardRooms,
     doorBySector,
     doors: doorPlan,
     keysPlan,

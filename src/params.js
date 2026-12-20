@@ -50,135 +50,126 @@ export const DEFAULT_PARAMS = {
 };
 
 /**
- * Internal theme definitions. Base fields are the Doom II pools; `classic`
- * overrides are used for doom1 / ultimate (textures/flats that exist in both
- * doom.wad and freedoom1.wad).
+ * Internal theme definitions: curated "looks", not random texture pools.
+ * Each theme has ONE corridor look and 3–4 room looks (wall, floor, ceiling,
+ * trim, light range, ceiling-height band, optional hazard). Base tables are
+ * valid in doom2.wad + freedoom2.wad; `classic` overrides are valid in
+ * doom.wad + freedoom1.wad for doom1/ultimate.
+ *
+ * Hazard specials (vanilla): 5 = 10 hp/s (lava/hellslime), 7 = 5 hp/s
+ * (nukage/slime). Only liquid floor looks carry a hazard.
  */
 export const THEME_DEFS = [
   {
     id: 'tech',
     name: 'Tech Base',
     blurb: 'UAC corridors, panelled steel, humming lights.',
-    walls: ['STARTAN2', 'STARTAN3', 'STARGR1', 'COMPSTA1', 'COMPSTA2', 'TEKWALL1', 'TEKWALL4', 'COMPBLUE'],
-    supports: ['SUPPORT2', 'SUPPORT3'],
-    upper: ['SUPPORT2', 'TEKWALL1', 'COMPSTA1'],
-    floorFlats: ['FLOOR0_1', 'FLOOR0_3', 'FLAT5_1', 'FLOOR4_1'],
-    ceilFlats: ['CEIL3_5', 'CEIL5_1', 'FLAT1'],
     doorFace: 'BIGDOOR1',
     exitTex: 'SW1EXIT',
-    light: [144, 240],
     corridorCeiling: 112,
-    ceilMin: 112,
-    ceilMax: 208,
-    // Classic pool (all names present in doom.wad + freedoom1.wad).
-    classic: {
-      walls: ['STARTAN2', 'STARTAN3', 'STARGR1', 'COMPSTA1', 'COMPSTA2', 'TEKWALL1', 'TEKWALL4', 'COMPBLUE'],
-      supports: ['SUPPORT2', 'SUPPORT3'],
-      upper: ['SUPPORT2', 'TEKWALL1', 'COMPSTA1'],
-      floorFlats: ['FLOOR0_1', 'FLOOR0_3', 'FLAT5_1', 'FLOOR4_1'],
-      ceilFlats: ['CEIL3_5', 'CEIL5_1', 'FLAT1'],
-      doorFace: 'BIGDOOR1',
-      exitTex: 'SW1EXIT',
-    },
+    corridor: { wall: 'STARTAN2', floor: 'FLOOR4_8', ceiling: 'CEIL3_5', trim: 'SUPPORT2', light: [144, 208] },
+    rooms: [
+      { id: 'startan', name: 'Startan Annex', wall: 'STARTAN3', floor: 'FLOOR4_8', ceiling: 'CEIL3_5', trim: 'SUPPORT2', light: [160, 240], ceil: [112, 176] },
+      { id: 'tek', name: 'Tek Wall', wall: 'TEKWALL1', floor: 'FLOOR4_6', ceiling: 'TLITE6_4', trim: 'SUPPORT3', light: [144, 208], ceil: [128, 208] },
+      { id: 'stargr', name: 'Green Tech', wall: 'STARGR1', floor: 'FLOOR4_5', ceiling: 'CEIL3_5', trim: 'SUPPORT2', light: [128, 192], ceil: [112, 176] },
+      { id: 'comp', name: 'Computer Core', wall: 'COMPSTA1', floor: 'FLOOR0_3', ceiling: 'CEIL5_1', trim: 'SUPPORT3', light: [160, 224], ceil: [120, 192] },
+    ],
   },
   {
     id: 'toxic',
     name: 'Toxic Refinery',
     blurb: 'Slime vats, rusting pipework and a bad smell.',
-    walls: ['NUKE24', 'NUKEDGE1', 'PIPEWAL1', 'PIPEWAL2', 'BRNSMAL1', 'METAL1', 'METAL2', 'BROWNGRN'],
-    supports: ['SUPPORT3', 'METAL1'],
-    upper: ['SUPPORT3', 'METAL2', 'PIPEWAL1'],
-    floorFlats: ['NUKAGE1', 'NUKAGE2', 'SLIME01', 'SLIME03', 'FLOOR4_1'],
-    ceilFlats: ['CEIL3_1', 'CEIL5_2', 'FLAT14'],
     doorFace: 'BIGDOOR4',
     exitTex: 'SW1HOT',
-    light: [112, 208],
     corridorCeiling: 112,
-    ceilMin: 112,
-    ceilMax: 192,
+    corridor: { wall: 'METAL1', floor: 'FLOOR4_1', ceiling: 'CEIL3_1', trim: 'SUPPORT3', light: [112, 176] },
+    rooms: [
+      { id: 'nukage', name: 'Nukage Vat', wall: 'NUKEDGE1', floor: 'NUKAGE3', ceiling: 'CEIL3_1', trim: 'NUKEDGE1', light: [144, 192], ceil: [112, 160], hazard: { special: 7 } },
+      { id: 'pipes', name: 'Pipe Gallery', wall: 'PIPEWAL1', floor: 'FLOOR4_1', ceiling: 'CEIL5_2', trim: 'METAL1', light: [112, 176], ceil: [112, 176] },
+      { id: 'refinery', name: 'Refinery Floor', wall: 'NUKE24', floor: 'FLOOR4_8', ceiling: 'CEIL3_1', trim: 'SUPPORT3', light: [112, 176], ceil: [112, 160] },
+      { id: 'tank', name: 'Storage Tank', wall: 'BRNSMAL1', floor: 'FLOOR4_6', ceiling: 'FLAT14', trim: 'SUPPORT3', light: [128, 192], ceil: [120, 184] },
+    ],
     classic: {
-      walls: ['NUKE24', 'NUKEDGE1', 'PIPE1', 'PIPE2', 'PIPE4', 'METAL1', 'BRNSMAL1', 'BROWNGRN'],
-      supports: ['SUPPORT3', 'METAL1'],
-      upper: ['SUPPORT3', 'PIPE1', 'NUKESLAD'],
-      floorFlats: ['NUKAGE1', 'NUKAGE2', 'NUKAGE3', 'FWATER1', 'FLOOR4_1'],
-      ceilFlats: ['CEIL3_1', 'CEIL5_2', 'FLAT14'],
-      doorFace: 'BIGDOOR4',
-      exitTex: 'SW1HOT',
+      corridor: { wall: 'METAL1', floor: 'FLOOR4_1', ceiling: 'CEIL3_1', trim: 'SUPPORT3', light: [112, 176] },
+      rooms: [
+        { id: 'nukage', name: 'Nukage Vat', wall: 'NUKEDGE1', floor: 'NUKAGE3', ceiling: 'CEIL3_1', trim: 'NUKEDGE1', light: [144, 192], ceil: [112, 160], hazard: { special: 7 } },
+        { id: 'pipes', name: 'Pipe Gallery', wall: 'PIPE1', floor: 'FLOOR4_1', ceiling: 'CEIL5_2', trim: 'METAL1', light: [112, 176], ceil: [112, 176] },
+        { id: 'refinery', name: 'Refinery Floor', wall: 'NUKE24', floor: 'FLOOR4_8', ceiling: 'CEIL3_1', trim: 'SUPPORT3', light: [112, 176], ceil: [112, 160] },
+        { id: 'tank', name: 'Storage Tank', wall: 'BRNSMAL1', floor: 'FLOOR4_6', ceiling: 'FLAT14', trim: 'SUPPORT3', light: [128, 192], ceil: [120, 184] },
+      ],
     },
   },
   {
     id: 'brick',
     name: 'Brick Fortress',
     blurb: 'Old stone halls, heavy timber and warm lamps.',
-    walls: ['BRICK1', 'BRICK7', 'BRICK10', 'BRICK11', 'BRICK12', 'BRICK8', 'STONE2', 'STONE3'],
-    supports: ['SUPPORT2', 'WOOD1', 'WOOD4'],
-    upper: ['SUPPORT2', 'STONE2', 'WOOD4'],
-    floorFlats: ['FLOOR7_1', 'FLOOR7_2', 'FLOOR1_6', 'FLAT5_4'],
-    ceilFlats: ['CEIL3_2', 'CEIL3_5', 'FLAT20'],
     doorFace: 'BIGDOOR2',
     exitTex: 'SW1BRIK',
-    light: [128, 224],
     corridorCeiling: 112,
-    ceilMin: 120,
-    ceilMax: 224,
+    corridor: { wall: 'BRICK7', floor: 'FLOOR7_1', ceiling: 'CEIL3_5', trim: 'SUPPORT2', light: [128, 192] },
+    rooms: [
+      { id: 'brick', name: 'Brick Hall', wall: 'BRICK1', floor: 'FLOOR7_2', ceiling: 'CEIL3_5', trim: 'SUPPORT2', light: [144, 208], ceil: [112, 176] },
+      { id: 'timber', name: 'Timber Room', wall: 'WOOD1', floor: 'FLOOR1_6', ceiling: 'FLAT20', trim: 'WOOD4', light: [128, 192], ceil: [112, 176] },
+      { id: 'brown', name: 'Brownstone', wall: 'BRICK10', floor: 'FLOOR1_7', ceiling: 'CEIL3_2', trim: 'SUPPORT2', light: [112, 176], ceil: [112, 160] },
+      { id: 'keep', name: 'Old Keep', wall: 'BRICK11', floor: 'FLAT5_4', ceiling: 'FLAT20', trim: 'WOOD1', light: [128, 192], ceil: [120, 184] },
+    ],
     classic: {
-      walls: ['STONE2', 'STONE3', 'STONE', 'STONGARG', 'STONPOIS', 'BROWN1', 'BROWN96', 'BROWN144', 'BROWNGRN'],
-      supports: ['SUPPORT2', 'WOOD1', 'WOOD4'],
-      upper: ['SUPPORT2', 'STONE2', 'WOOD4'],
-      floorFlats: ['FLOOR7_1', 'FLOOR7_2', 'FLOOR1_6', 'FLAT5_4'],
-      ceilFlats: ['CEIL3_2', 'CEIL3_5', 'FLAT20'],
-      doorFace: 'BIGDOOR2',
       exitTex: 'SW1STONE',
+      corridor: { wall: 'STONE2', floor: 'FLOOR7_1', ceiling: 'CEIL3_5', trim: 'SUPPORT2', light: [128, 192] },
+      rooms: [
+        { id: 'brick', name: 'Brick Hall', wall: 'STONE3', floor: 'FLOOR7_2', ceiling: 'CEIL3_5', trim: 'SUPPORT2', light: [144, 208], ceil: [112, 176] },
+        { id: 'timber', name: 'Timber Room', wall: 'WOOD1', floor: 'FLOOR1_6', ceiling: 'FLAT20', trim: 'WOOD4', light: [128, 192], ceil: [112, 176] },
+        { id: 'brown', name: 'Brownstone', wall: 'BROWN1', floor: 'FLOOR1_7', ceiling: 'CEIL3_2', trim: 'SUPPORT2', light: [112, 176], ceil: [112, 160] },
+        { id: 'keep', name: 'Old Keep', wall: 'BROWN96', floor: 'FLAT5_4', ceiling: 'FLAT20', trim: 'WOOD1', light: [128, 192], ceil: [120, 184] },
+      ],
     },
   },
   {
     id: 'marble',
     name: 'Marble Sanctum',
     blurb: 'Carved stone, gargoyles and cold tall ceilings.',
-    walls: ['MARBLE1', 'MARBLE2', 'MARBLE3', 'MARBFACE', 'MARBGRAY', 'MARBLOD1', 'GSTONE1', 'GSTONE2', 'GSTLION'],
-    supports: ['GSTONE1', 'GSTONE2', 'SUPPORT3'],
-    upper: ['GSTONE2', 'MARBGRAY', 'SUPPORT3'],
-    floorFlats: ['FLOOR4_1', 'FLOOR4_6', 'FLAT5_2', 'FLAT1_1', 'FLOOR6_1'],
-    ceilFlats: ['CEIL5_2', 'CEIL3_6', 'FLAT22'],
     doorFace: 'BIGDOOR5',
     exitTex: 'SW1MARB',
-    light: [128, 224],
     corridorCeiling: 112,
-    ceilMin: 160,
-    ceilMax: 288,
+    corridor: { wall: 'MARBLE3', floor: 'FLAT5_2', ceiling: 'CEIL5_2', trim: 'GSTONE1', light: [144, 208] },
+    rooms: [
+      { id: 'marble', name: 'Marble Hall', wall: 'MARBLE1', floor: 'FLOOR6_1', ceiling: 'CEIL5_2', trim: 'GSTONE1', light: [160, 224], ceil: [160, 240] },
+      { id: 'gargoyle', name: 'Gargoyle Nave', wall: 'MARBFACE', floor: 'FLOOR4_6', ceiling: 'FLAT22', trim: 'GSTONE2', light: [144, 208], ceil: [176, 256] },
+      { id: 'greymarble', name: 'Grey Marble', wall: 'MARBGRAY', floor: 'FLAT1_1', ceiling: 'CEIL3_6', trim: 'SUPPORT3', light: [144, 208], ceil: [160, 224] },
+      { id: 'gothic', name: 'Gothic Stones', wall: 'GSTONE2', floor: 'FLOOR4_1', ceiling: 'CEIL5_2', trim: 'MARBLE1', light: [128, 192], ceil: [160, 224] },
+    ],
     classic: {
-      walls: ['MARBLE1', 'MARBLE2', 'MARBLE3', 'MARBFACE', 'MARBFAC2', 'MARBLOD1', 'GSTONE1', 'GSTONE2', 'GSTLION', 'GSTSATYR'],
-      supports: ['GSTONE1', 'GSTONE2', 'SUPPORT3'],
-      upper: ['GSTONE2', 'MARBLE3', 'SUPPORT3'],
-      floorFlats: ['FLOOR4_1', 'FLOOR4_6', 'FLAT5_2', 'FLAT1_1', 'FLOOR6_1'],
-      ceilFlats: ['CEIL5_2', 'CEIL3_6', 'FLAT22'],
-      doorFace: 'BIGDOOR5',
       exitTex: 'SW1GSTON',
+      rooms: [
+        { id: 'marble', name: 'Marble Hall', wall: 'MARBLE1', floor: 'FLOOR6_1', ceiling: 'CEIL5_2', trim: 'GSTONE1', light: [160, 224], ceil: [160, 240] },
+        { id: 'gargoyle', name: 'Gargoyle Nave', wall: 'MARBFACE', floor: 'FLOOR4_6', ceiling: 'FLAT22', trim: 'GSTONE2', light: [144, 208], ceil: [176, 256] },
+        { id: 'greymarble', name: 'Grey Marble', wall: 'MARBLE2', floor: 'FLAT1_1', ceiling: 'CEIL3_6', trim: 'SUPPORT3', light: [144, 208], ceil: [160, 224] },
+        { id: 'gothic', name: 'Gothic Stones', wall: 'GSTONE2', floor: 'FLOOR4_1', ceiling: 'CEIL5_2', trim: 'MARBLE1', light: [128, 192], ceil: [160, 224] },
+      ],
     },
   },
   {
     id: 'hell',
     name: 'Infernal Pit',
     blurb: 'Skin walls, spilling blood and lava underfoot.',
-    walls: ['SKIN2', 'SKINFACE', 'SKINEDGE', 'SLADWALL', 'SP_HOT1', 'FIREBLU1', 'ROCK1', 'ZIMMER1'],
-    supports: ['ROCK1', 'ZIMMER1', 'SKINEDGE'],
-    upper: ['SKINEDGE', 'ZIMMER1', 'ROCK1'],
-    floorFlats: ['FLAT5_4', 'BLOOD1', 'RROCK05', 'RROCK09', 'LAVA1'],
-    ceilFlats: ['CEIL4_1', 'FLAT23', 'RROCK19'],
     doorFace: 'BIGDOOR3',
     exitTex: 'SW1SKULL',
-    light: [96, 192],
     corridorCeiling: 112,
-    ceilMin: 128,
-    ceilMax: 256,
+    corridor: { wall: 'SLADWALL', floor: 'FLAT5_4', ceiling: 'CEIL4_1', trim: 'SKINEDGE', light: [96, 160] },
+    rooms: [
+      { id: 'lava', name: 'Lava Pit', wall: 'SP_HOT1', floor: 'LAVA1', ceiling: 'CEIL4_1', trim: 'SKINEDGE', light: [112, 160], ceil: [112, 160], hazard: { special: 5 } },
+      { id: 'skin', name: 'Skin Chamber', wall: 'SKIN2', floor: 'FLAT5_4', ceiling: 'FLAT23', trim: 'SKINEDGE', light: [96, 160], ceil: [112, 176] },
+      { id: 'slad', name: 'Slad Hall', wall: 'SLADPOIS', floor: 'FLAT10', ceiling: 'CEIL3_3', trim: 'SKINEDGE', light: [96, 160], ceil: [112, 160] },
+      { id: 'bloodrock', name: 'Blood Rock', wall: 'ROCK1', floor: 'BLOOD1', ceiling: 'RROCK05', trim: 'ROCK1', light: [96, 160], ceil: [112, 176] },
+    ],
     classic: {
-      walls: ['SKIN2', 'SKINFACE', 'SKINEDGE', 'SKINSCAB', 'SLADWALL', 'SLADRIP1', 'SP_HOT1', 'FIREBLU1'],
-      supports: ['SKINEDGE', 'SLADWALL', 'ROCKRED1'],
-      upper: ['SKINEDGE', 'SLADRIP1', 'ROCKRED1'],
-      floorFlats: ['FLAT5_4', 'BLOOD1', 'BLOOD3', 'FLAT10', 'LAVA1'],
-      ceilFlats: ['CEIL4_1', 'FLAT23', 'CEIL3_3'],
-      doorFace: 'BIGDOOR3',
       exitTex: 'SW1SKIN',
+      rooms: [
+        { id: 'lava', name: 'Lava Pit', wall: 'SP_HOT1', floor: 'LAVA1', ceiling: 'CEIL4_1', trim: 'SKINEDGE', light: [112, 160], ceil: [112, 160], hazard: { special: 5 } },
+        { id: 'skin', name: 'Skin Chamber', wall: 'SKIN2', floor: 'FLAT5_4', ceiling: 'FLAT23', trim: 'SKINEDGE', light: [96, 160], ceil: [112, 176] },
+        { id: 'slad', name: 'Slad Hall', wall: 'SLADRIP1', floor: 'FLAT10', ceiling: 'CEIL3_3', trim: 'SKINEDGE', light: [96, 160], ceil: [112, 160] },
+        { id: 'bloodrock', name: 'Blood Rock', wall: 'ROCKRED1', floor: 'BLOOD1', ceiling: 'FLAT23', trim: 'ROCKRED1', light: [96, 160], ceil: [112, 176] },
+      ],
     },
   },
 ];
@@ -190,13 +181,32 @@ export function isClassicGame(game) {
   return game === 'doom1' || game === 'ultimate';
 }
 
-/** Resolve a theme definition for a game target (classic pools for doom1/ultimate). */
+/** Resolve a theme definition (curated looks) for a game target. */
 export function getThemeDef(id, game = 'doom2') {
   const base = THEME_DEFS.find((t) => t.id === id) || THEME_DEFS[0];
-  if (isClassicGame(game) && base.classic) {
-    return { ...base, ...base.classic };
-  }
-  return base;
+  const c = isClassicGame(game) && base.classic ? base.classic : null;
+  return {
+    id: base.id,
+    name: base.name,
+    blurb: base.blurb,
+    doorFace: (c && c.doorFace) || base.doorFace,
+    exitTex: (c && c.exitTex) || base.exitTex,
+    corridorCeiling: (c && c.corridorCeiling) || base.corridorCeiling,
+    corridor: (c && c.corridor) || base.corridor,
+    rooms: (c && c.rooms) || base.rooms,
+  };
+}
+
+/** True when a floor flat is a damaging liquid (contract hazard list). */
+export function isLiquidFlat(flat) {
+  return /^(NUKAGE|SLIME|LAVA)/.test(flat || '');
+}
+
+/** Expected vanilla sector special for a damaging liquid floor flat. */
+export function hazardSpecialForFlat(flat) {
+  if (/^LAVA/.test(flat || '')) return 5;
+  if (/^(NUKAGE|SLIME)/.test(flat || '')) return 7;
+  return 0;
 }
 
 export function getGameDef(id) {
