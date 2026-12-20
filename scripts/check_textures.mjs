@@ -108,7 +108,8 @@ export function themeNames(game = 'doom2') {
     textures.add(def.doorFace);
     textures.add(def.exitTex);
   }
-  // Fixed engine textures used by the generator for all targets.
+  // Fixed engine textures/flats used by the generator for all targets.
+  flats.add('F_SKY1');
   textures.add('DOORTRAK');
   textures.add('DOORBLU');
   textures.add('DOORYEL');

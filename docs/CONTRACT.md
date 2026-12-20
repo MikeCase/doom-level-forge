@@ -89,13 +89,13 @@ export async function compileWad(params) -> {
     v1, v2,                 // vertex indices; FRONT sector is on the RIGHT of v1->v2
     flags, special, tag,    // raw Doom values
     front, back,            // sidedef indices; back = -1 for one-sided
-    kind,                   // "wall" | "portal" | "door" | "locked" | "exit"
+    kind,                   // "wall" | "portal" | "door" | "locked" | "secret-door" | "exit"
     lock,                   // null | "blue" | "yellow" | "red" (kind === "locked")
   }],
-  sidedefs: [{ sector, upper, lower, middle }],   // texture names, "-" = none
+  sidedefs: [{ sector, upper, lower, middle, xoff, yoff }],  // texture names, "-" = none; offsets as written to WAD
   sectors: [{
     id, floor, ceiling, floorFlat, ceilingFlat, light, special, tag,
-    kind,                   // "room" | "pool" | "corridor" | "door" | "exit"
+    kind,                   // "room" | "pool" | "corridor" | "door" | "exit" | "secret"
   }],
   things: [{
     x, y, angle, type, flags,
@@ -108,13 +108,14 @@ export async function compileWad(params) -> {
     gx, gy, gw, gh,         // bottom-left cell + size in cells
     centerX, centerY,       // map units
     floor, ceiling, light,
+    landmark,               // null | "courtyard" | "pillars" | "pool"
   }],
   progression: {
     start: { x, y, angle, roomId },
     exit:  { sectorId, roomId, x, y, linedef },   // exit switch wall (kind "exit")
     keys:  [{ color, x, y, roomId }],             // [] when keys === false
   },
-  stats: { rooms, sectors, linedefs, vertices, things, monsters, items, keys, width, height, cellSize },
+  stats: { rooms, sectors, linedefs, vertices, things, monsters, items, keys, secrets, width, height, cellSize },
 }
 ```
 
@@ -207,6 +208,69 @@ Anything the UI needs must be in the model above; the UI does not read internals
 - **Corridor spacing**: corridor bands must not create unintended openings into unrelated
   rooms except where they genuinely join (joining is fine, but every join is a normal
   full-width opening/portal). Never carve corridor cells through another room's interior.
+- **Romero's 8 level-design rules** (original 2003 GameSpy list, enforced mechanically in the
+  generator and tests — these are cross-cutting requirements on top of the above):
+  1. *Change floor height whenever floor texture changes*: on every two-sided linedef whose
+     sectors have different `floorFlat`, the `floor` heights MUST also differ. Corridor/door
+     floors stay 0 with the corridor flat; room floors are always raised or lowered exactly
+     +16 or −16 (never 0); pools are room floor − 16. Test every two-sided linedef.
+  2. *Special border textures between wall segments and doorways*: every two-sided portal
+     with a floor height/texture change carries the trim texture as `lower` on both sidedefs;
+     every portal with a ceiling height change carries trim as `upper` on both sidedefs (room
+     ceilings always differ from the corridor's 112 ceiling, so room openings always show
+     both). Doorways keep face texture + `DOORTRAK` jambs. No texture change without a
+     border/trim line.
+  3. *Strict texture alignment*: all floor/ceiling heights multiples of 16. Sidedefs carry
+     explicit `xoff`/`yoff` (model + WAD): upper/middle/lower textures aligned to a
+     consistent world grid (64-unit grid; 128-wide door faces/borders aligned to a 128-unit
+     grid via xoff). Apply correct vertical peg/offset conventions per line role through the
+     linedef flags: door faces, door-track jambs, step lowers and upper trims each use the
+     right pegged/unpegged flags so trim/step/door textures sit flush against the opening
+     and do not slide while a door opens (verify flag semantics against the real engine —
+     Chocolate Doom `r_segs.c` / DoomWiki linedef flags — and encode the conventions in
+     tests).
+  4. *Conscious contrast (light/dark, cramped/open)*: corridor light is the dim reference;
+     every room opening onto a corridor differs from that corridor's light level by ≥ 32,
+     and the map has both bright (≥ 192) and dim (≤ 128) sectors. Size spread: largest room
+     area ≥ 2× smallest (small maps ≥ 1.6×) plus cramped and open rooms present (e.g. min
+     room dimension ≤ 4 cells and max dimension ≥ 6 cells for medium/large; tune to layout
+     dims and test).
+  5. *If a player can see outside, they can get there*: every open sector (rooms, pools,
+     corridors, doors, secret chambers) must be reachable from the player start under full
+     key progression — no unreachable visible sectors. Test with BFS; maps are fully enclosed
+     so there are no unreachable sky/void views.
+  6. *Several secret areas on every level*: carve secret alcoves off straight 2-wide corridor
+     sides into empty grid space. Layer 1 = hidden door cells (2 cells wide × 1 deep, one
+     door sector, `ceiling === floor === 0`, corridor flats); layer 2 = the secret chamber
+     (2 cells wide × 1–2 deep, new sector(s) `kind: "secret"`, **special 9**, same
+     floor/ceiling/look as corridor). Hidden-door boundary linedefs are
+     `kind: "secret-door"`, special 1, corridor open sector on the FRONT and door sector on
+     the BACK (vanilla door convention), front upper = the corridor WALL texture (disguised
+     — not a door face), back upper `-`, `DOORTRAK` jambs; the door↔chamber boundary uses
+     the same convention with the chamber as the open front. The chamber never reveals an
+     opening to other sectors. Every secret chamber holds one reward pickup (upgrade table,
+     classic-safe) on a chamber cell. Counts: **small 2, medium 3, large 4** secret
+     chambers. Secrets are optional: keys, start and exit are never inside; locked-door
+     gating never relies on a secret. Specials allowed: 0, 5, 7, 9 (9 only on
+     `kind: "secret"`). Layout retries until all required secrets fit. `stats.secrets` =
+     chamber count. Tests: count per size, hidden face = corridor wall, special 9, reward
+     present, reachable through the secret door.
+  7. *Flow so areas are revisited*: the main room graph (rooms linked by corridors, ignoring
+     secrets and locked state) is connected, has **no dead-end room** (degree ≥ 2 for every
+     room) and at least `max(1, floor(rooms / 3))` independent loops (cyclomatic number
+     E − V + 1 ≥ that). Corridor routing adds extra loop connections beyond the spanning
+     tree as needed.
+  8. *Recognizable landmarks*: every map has ≥ 3 distinct landmark rooms — at least **1 sky
+     courtyard** (room `ceilingFlat === "F_SKY1"`, ceiling ≥ 160) and at least **2 pillar
+     rooms** (1–2 void pillar cells, `grid.cells` = -1, strictly inside the room with a
+     ≥1-cell margin and clear of pool cells; each pillar is a 1×1 or 1×2 cell hole with
+     one-sided room-wall walls; remaining room cells stay 4-connected; things never placed
+     on pillars; room keeps its single wall look; exit switch must stay on a room-boundary
+     wall, not a pillar). Pool rooms also count as landmarks. `rooms[].landmark` is
+     `null | "courtyard" | "pillars" | "pool"` (pool rooms `"pool"`; courtyard/pillars on
+     rooms with space, deterministic and spread out; start/exit allowed). Tests: courtyard
+     ≥ 1 and pillar rooms ≥ 2 per map, pillar geometry/connectivity, exit switch not on a
+     pillar, courtyard flat valid in both target IWADs.
 - **Progression**: player start (thing type 1) in a room far from exit. Exit is a wall in
   the graph-farthest room. When `keys` is true, place 1–3 locked doors + matching keycards
   (thing types 5 blue, 6 yellow, 13 red) such that every key is reachable before its door

@@ -88,6 +88,7 @@ function buildModel(p) {
       monsters: placed.stats.monsters,
       items: placed.stats.items,
       keys: placed.stats.keys,
+      secrets: layout.secretChambers ? layout.secretChambers.length : 0,
       width: layout.width,
       height: layout.height,
       cellSize: CELL_SIZE,

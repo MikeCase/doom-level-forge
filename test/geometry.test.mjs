@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { generateLevel } from '../src/generator.js';
 import { checkModel } from '../src/validate.js';
 import { sampleParams, sampleLinedefSides, cellAt } from './helpers.mjs';
+import { getThemeDef } from '../src/params.js';
 
 const PARAMS = sampleParams();
 const DIRS = [[0, 1], [1, 0], [-1, 0], [0, -1]];
@@ -450,10 +451,15 @@ test('doors: 128-wide slices, vanilla front/back convention, matching specials a
         const manhattan = Math.abs(x1 - x2) + Math.abs(y1 - y2);
         assert.equal(manhattan, 1, `door sector ${d.id} cells not adjacent`);
         const horizontalSlice = y1 === y2; // two cols in one row; corridor runs vertically
-        // Neighbours along the corridor on both sides must be the same
-        // open corridor sector (so each boundary merges into one 128 line).
+        const secret = m.linedefs.some(
+          (ld) => ld.kind === 'secret-door' && ld.back !== -1 && m.sidedefs[ld.back].sector === d.id
+        );
+        // Neighbours along the corridor on both sides must be the same open
+        // corridor sector (normal doors) or corridor + secret chamber (hidden
+        // secret doors).
         let negSector = null;
         let posSector = null;
+        const sideKinds = new Set();
         for (const c of dCells) {
           const cx = c % m.grid.width;
           const cy = Math.floor(c / m.grid.width);
@@ -468,7 +474,12 @@ test('doors: 128-wide slices, vanilla front/back convention, matching specials a
               assert.equal(n.idx, c === c1 ? c2 : c1, 'door slice cells must touch across');
             } else {
               const s = m.sectors[n.sector];
-              assert.equal(s.kind, 'corridor', `door neighbour ${n.sector} is not corridor`);
+              sideKinds.add(s.kind);
+              if (!secret) {
+                assert.equal(s.kind, 'corridor', `door neighbour ${n.sector} is not corridor`);
+              } else {
+                assert.ok(s.kind === 'corridor' || s.kind === 'secret', `secret door neighbour ${s.kind}`);
+              }
               const isNeg = (n.dx < 0 || n.dy < 0);
               if (isNeg) {
                 if (negSector === null) negSector = n.sector;
@@ -482,6 +493,9 @@ test('doors: 128-wide slices, vanilla front/back convention, matching specials a
         }
         assert.notEqual(negSector, null);
         assert.notEqual(posSector, null);
+        if (secret) {
+          assert.deepEqual([...sideKinds].sort(), ['corridor', 'secret'], 'secret door joins corridor + chamber');
+        }
 
         const bounds = [];
         const jambs = [];
@@ -496,11 +510,21 @@ test('doors: 128-wide slices, vanilla front/back convention, matching specials a
         });
         assert.equal(bounds.length, 2, `door sector ${d.id} boundary count`);
         assert.equal(jambs.length, 2, `door sector ${d.id} DOORTRAK jamb count`);
+        const corridorWall = getThemeDef(p.theme, p.game).corridor.wall;
         for (const ld of bounds) {
           assert.equal(m.sidedefs[ld.back].sector, d.id, 'door must be on back');
           assert.equal(linedefLen(m, ld), 128);
-          assert.ok(ld.kind === 'door' || ld.kind === 'locked');
-          assert.ok([1, 26, 27, 28].includes(ld.special));
+          if (secret) {
+            assert.equal(ld.kind, 'secret-door');
+            assert.equal(ld.special, 1);
+            assert.equal(ld.lock, null);
+            assert.equal(m.sidedefs[ld.front].upper, corridorWall, 'hidden door face = corridor wall');
+            assert.equal(m.sidedefs[ld.back].upper, '-');
+            assert.ok(['corridor', 'secret'].includes(m.sectors[m.sidedefs[ld.front].sector].kind));
+          } else {
+            assert.ok(ld.kind === 'door' || ld.kind === 'locked');
+            assert.ok([1, 26, 27, 28].includes(ld.special));
+          }
         }
         const b0 = m.vertices[bounds[0].v1];
         const b1 = m.vertices[bounds[1].v1];
@@ -514,6 +538,7 @@ test('doors: 128-wide slices, vanilla front/back convention, matching specials a
           assert.equal(m.sidedefs[ld.front].middle, 'DOORTRAK');
           assert.equal(linedefLen(m, ld), 64, 'door jamb wall should be one cell deep');
           assert.ok(ld.special === 0);
+          assert.equal(ld.flags, 17, 'DOORTRAK jamb: ML_BLOCKING | ML_DONTPEGBOTTOM');
         }
       }
 

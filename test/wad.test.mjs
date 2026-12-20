@@ -82,8 +82,8 @@ test('binary round-trip of every lump matches the model', () => {
     const v = new DataView(sidedefs.buffer, sidedefs.byteOffset, sidedefs.byteLength);
     m.sidedefs.forEach((sd, i) => {
       const o = i * 30;
-      assert.equal(v.getInt16(o, true), 0);
-      assert.equal(v.getInt16(o + 2, true), 0);
+      assert.equal(v.getInt16(o, true), sd.xoff);
+      assert.equal(v.getInt16(o + 2, true), sd.yoff);
       assert.equal(readName(sidedefs, o + 4), sd.upper);
       assert.equal(readName(sidedefs, o + 12), sd.lower);
       assert.equal(readName(sidedefs, o + 20), sd.middle);

@@ -129,8 +129,8 @@ export function serializeLevel(level) {
     const v = new DataView(sidedefs.buffer);
     level.sidedefs.forEach((sd, i) => {
       const o = i * 30;
-      v.setInt16(o, 0, true);
-      v.setInt16(o + 2, 0, true);
+      v.setInt16(o, sd.xoff || 0, true);
+      v.setInt16(o + 2, sd.yoff || 0, true);
       writeName(v, o + 4, sd.upper || '-');
       writeName(v, o + 12, sd.lower || '-');
       writeName(v, o + 20, sd.middle || '-');

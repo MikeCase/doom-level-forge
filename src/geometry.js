@@ -11,8 +11,10 @@ export const DOOR_TRACK_TEXTURE = 'DOORTRAK';
  * Deterministic for a given layout + rng stream.
  */
 export function buildGeometry(layout, themeDef, rng) {
+  const corridorWallTexture = themeDef.corridor.wall;
   void rng; // geometry is fully deterministic from layouts + curated looks
   const { width: W, height: H, cells, sectorDefs, doorBySector, sectorWall, sectorTrim } = layout;
+  const pillarCells = layout.pillarCells || new Set();
   const minX = -(W * CELL_SIZE) / 2;
   const minY = -(H * CELL_SIZE) / 2;
 
@@ -98,10 +100,15 @@ export function buildGeometry(layout, themeDef, rng) {
   const linedefs = [];
   const sidedefs = [];
 
-  function addSide(sector, upper, lower, middle) {
+  function addSide(sector, upper, lower, middle, xoff = 0, yoff = 0) {
     const idx = sidedefs.length;
-    sidedefs.push({ sector, upper, lower, middle });
+    sidedefs.push({ sector, upper, lower, middle, xoff, yoff });
     return idx;
+  }
+  // 128-wide door faces / hidden door borders align to a 128-unit world grid.
+  function doorFaceXoff(axis, startCoord) {
+    const mod = ((startCoord % 128) + 128) % 128;
+    return mod === 64 ? 64 : 0;
   }
 
   for (const g of groupList) {
@@ -151,25 +158,43 @@ export function buildGeometry(layout, themeDef, rng) {
       let flags, special, tag, front, back, kind, lock;
       tag = 0;
       if (t < 0) {
-        flags = 1; // ML_BLOCKING one-sided wall
+        // One-sided walls: ML_BLOCKING; DOORTRAK jambs are also bottom-pegged
+        // (ML_DONTPEGBOTTOM) so the track stays flush with the floor while the
+        // door ceiling moves (verified in Chocolate Doom r_segs.c).
         special = 0;
         back = -1;
         kind = 'wall';
         lock = null;
-        const middle = sdS.kind === 'door' ? DOOR_TRACK_TEXTURE : sectorWall[s];
-        front = addSide(s, '-', '-', middle);
+        if (sdS.kind === 'door') {
+          flags = 1 | 16; // ML_BLOCKING | ML_DONTPEGBOTTOM
+          front = addSide(s, '-', '-', DOOR_TRACK_TEXTURE);
+        } else {
+          flags = 1; // ML_BLOCKING, top-pegged to the ceiling (default)
+          front = addSide(s, '-', '-', sectorWall[s]);
+        }
       } else {
-        flags = 4; // ML_TWOSIDED
+        flags = 4; // ML_TWOSIDED (upper/lower default pegging, flush at opening)
         const sdT = sectorDefs[t];
         if (sdT.kind === 'door') {
           // Open sector s is FRONT (right), door sector t is BACK (left).
           const door = doorBySector.get(t);
-          special = door.special;
-          kind = door.locked ? 'locked' : 'door';
-          lock = door.color || null;
-          const face = door.locked ? LOCK_TEXTURES[door.color] || door.faceTex : door.faceTex;
-          front = addSide(s, face, '-', '-');
-          back = addSide(t, '-', '-', '-');
+          const faceXoff = doorFaceXoff(g.axis, g.axis === 'h' ? ax : ay);
+          if (door.secret) {
+            // Disguised hidden door: special 1, corridor wall texture as the
+            // front upper border (never a door face), back upper '-'.
+            special = 1;
+            kind = 'secret-door';
+            lock = null;
+            front = addSide(s, corridorWallTexture, '-', '-', faceXoff, 0);
+            back = addSide(t, '-', '-', '-');
+          } else {
+            special = door.special;
+            kind = door.locked ? 'locked' : 'door';
+            lock = door.color || null;
+            const face = door.locked ? LOCK_TEXTURES[door.color] || door.faceTex : door.faceTex;
+            front = addSide(s, face, '-', '-', faceXoff, 0);
+            back = addSide(t, '-', '-', '-');
+          }
         } else if (sdS.kind === 'door') {
           throw new Error('door boundary emitted with door on front side');
         } else {
@@ -178,15 +203,16 @@ export function buildGeometry(layout, themeDef, rng) {
           lock = null;
           // Trim from the adjoining look, deterministic and identical on both
           // sidedefs. Room present -> that room's trim; corridor/corridor ->
-          // corridor trim; two rooms (never adjacent in practice) -> lower id.
+          // corridor trim; two rooms/pool boundary -> lower sector id (room).
           let trim;
           const sCorr = sdS.kind === 'corridor';
           const tCorr = sdT.kind === 'corridor';
           if (sCorr && tCorr) trim = themeDef.corridor.trim;
           else if (!sCorr && !tCorr) trim = sectorTrim[s < t ? s : t];
           else trim = sCorr ? sectorTrim[t] : sectorTrim[s];
-          const upper = sdS.ceiling !== sdT.ceiling ? trim : '-';
-          const lower = sdS.floor !== sdT.floor ? trim : '-';
+          const upper =
+            sdS.ceiling !== sdT.ceiling || sdS.ceilingFlat !== sdT.ceilingFlat ? trim : '-';
+          const lower = sdS.floor !== sdT.floor || sdS.floorFlat !== sdT.floorFlat ? trim : '-';
           front = addSide(s, upper, lower, '-');
           back = addSide(t, upper, lower, '-');
         }
@@ -195,8 +221,15 @@ export function buildGeometry(layout, themeDef, rng) {
     }
   }
 
-  // --- Exit switch: longest one-sided wall of the exit room.
+  // --- Exit switch: longest one-sided room-boundary wall of the exit room
+  // (never a pillar wall).
   const exitSector = layout.exitRoom;
+  const cellIdxAt = (x, y) => {
+    const gx = Math.floor((x - minX) / CELL_SIZE);
+    const gy = Math.floor((y - minY) / CELL_SIZE);
+    if (gx < 0 || gy < 0 || gx >= W || gy >= H) return -1;
+    return gy * W + gx;
+  };
   let exitIdx = -1;
   let exitLen = -1;
   for (let i = 0; i < linedefs.length; i++) {
@@ -206,10 +239,18 @@ export function buildGeometry(layout, themeDef, rng) {
     const a = vertices[ld.v1];
     const b = vertices[ld.v2];
     const len = Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-    if (len > exitLen) {
-      exitLen = len;
-      exitIdx = i;
-    }
+    if (len <= exitLen) continue;
+    // Left side of front-facing edge = void side of a one-sided wall.
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const l = Math.hypot(dx, dy) || 1;
+    const ux = dx / l;
+    const uy = dy / l;
+    const px = a.x + dx * 0.37 - uy * 4;
+    const py = a.y + dy * 0.37 + ux * 4;
+    if (pillarCells.has(cellIdxAt(px, py))) continue;
+    exitLen = len;
+    exitIdx = i;
   }
   if (exitIdx < 0) {
     throw new Error('exit room has no wall');
@@ -257,6 +298,7 @@ export function buildGeometry(layout, themeDef, rng) {
       floor: sd.floor,
       ceiling: sd.ceiling,
       light: sd.light,
+      landmark: layout.roomLandmarks ? layout.roomLandmarks[r.id] ?? null : null,
     };
   });
 

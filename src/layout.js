@@ -1,13 +1,17 @@
-// Layout planning: rooms, 2-cell-wide L-shaped corridor bands, 128-wide door
-// slices, locks, keys and start/exit.
+// Layout planning: rooms, 2-cell-wide (128 unit) L-shaped corridor bands,
+// 128-wide door slices, sunken pools, secret alcoves, landmarks (sky courtyard
+// + pillar rooms), locks, keys and start/exit.
 // Pure grid logic on the contract's cell convention:
 //   cell (gx, gy) -> index gy*width + gx, gy = 0 is the bottom (south) row.
 //   minX = -(width*cellSize)/2, minY = -(height*cellSize)/2.
 //
-// Corridors are 2-cell-wide (128 unit) axis-aligned bands that join with a
-// 2x2 overlap at bends. Each continuous corridor run is one sector. A door is
-// a 1-cell-deep, 2-cell-wide slice across a straight run, converted into its
-// own sector with ceiling === floor.
+// Romero rules enforced here:
+//  1. Rooms are always +16 or -16; pools are room-16; corridors/doors 0.
+//  4. Corridor light <=112 (dim reference); rooms >=144 and differ by >=32;
+//     at least one bright room >=192; cramped + open rooms with area spread.
+//  6. 2-wide hidden alcoves off straight corridor sides (2/3/4 per size).
+//  7. Main room graph: connected, min degree >=2, cycle rank >= max(1, floor(R/3)).
+//  8. >=1 sky courtyard + >=2 pillar rooms (plus pool landmark rooms).
 
 import { MONSTER_RULES } from './params.js';
 
@@ -16,6 +20,8 @@ export const LOCK_COLORS = ['blue', 'yellow', 'red'];
 export const LOCK_SPECIALS = { blue: 26, yellow: 27, red: 28 };
 export const LOCK_TEXTURES = { blue: 'DOORBLU', yellow: 'DOORYEL', red: 'DOORRED' };
 export const DOOR_SPECIAL = 1;
+export const SECRET_SPECIAL = 9;
+export const SKY_FLAT = 'F_SKY1';
 
 const DIRS = [
   [0, 1],
@@ -34,26 +40,49 @@ function cellXY(room) {
   return [room.gx + (room.gw >> 1), room.gy + (room.gh >> 1)];
 }
 
+/**
+ * Room sizes include a forced cramped room and a forced open room so that
+ * Romero rule 4 (cramped/open + area spread) always holds, plus area ratio.
+ */
+function roomDimPlan(rng, def) {
+  const small = def.id === 'small';
+  const crampedMax = small ? 3 : 4;
+  const openMin = small ? 5 : 6;
+  const ratio = small ? 1.6 : 2.0;
+  const cw = rng.int(def.minDim, Math.min(def.maxDim, crampedMax));
+  const ch = rng.int(def.minDim, Math.min(def.maxDim, crampedMax));
+  let open = null;
+  for (let tries = 0; tries < 200; tries++) {
+    const w = rng.int(def.minDim, def.maxDim);
+    const h = rng.int(def.minDim, def.maxDim);
+    if (Math.max(w, h) < openMin) continue;
+    if (w * h >= ratio * cw * ch) {
+      open = { gw: w, gh: h };
+      break;
+    }
+  }
+  if (!open) return null;
+  const count = rng.int(def.rooms[0], def.rooms[1]);
+  const dims = [{ gw: cw, gh: ch }, open];
+  for (let i = 2; i < count; i++) {
+    dims.push({ gw: rng.int(def.minDim, def.maxDim), gh: rng.int(def.minDim, def.maxDim) });
+  }
+  return rng.shuffle(dims);
+}
+
 function tryPlaceRooms(rng, def) {
   const W = def.gridW;
   const H = def.gridH;
-  const count = rng.int(def.rooms[0], def.rooms[1]);
   const margin = 2;
+  const dims = roomDimPlan(rng, def);
+  if (!dims) return null;
   const rooms = [];
-  for (let i = 0; i < count; i++) {
+  for (const d of dims) {
     let placed = null;
-    for (let tries = 0; tries < 260; tries++) {
-      let gw, gh;
-      if (tries < 120) {
-        gw = rng.int(def.minDim, def.maxDim);
-        gh = rng.int(def.minDim, def.maxDim);
-      } else {
-        gw = def.minDim;
-        gh = def.minDim;
-      }
-      const gx = rng.int(margin, W - margin - gw);
-      const gy = rng.int(margin, H - margin - gh);
-      const candidate = { gx, gy, gw, gh };
+    for (let tries = 0; tries < 420; tries++) {
+      const gx = rng.int(margin, W - margin - d.gw);
+      const gy = rng.int(margin, H - margin - d.gh);
+      const candidate = { gx, gy, gw: d.gw, gh: d.gh };
       let ok = true;
       for (const other of rooms) {
         if (!gapOK(candidate, other)) {
@@ -75,8 +104,6 @@ function tryPlaceRooms(rng, def) {
 /**
  * Compute valid 2-cell-wide L corridor bands between two rooms.
  * Each route is { cells: [idx...] } containing only empty (non-room) cells.
- * Bands never overwrite room cells; they enter a room with their full 2-cell
- * width and overlap 2x2 at the bend.
  */
 function bandRoutesBetween(a, b, roomIdAt, W, H) {
   const [ax, ay] = cellXY(a);
@@ -104,8 +131,6 @@ function bandRoutesBetween(a, b, roomIdAt, W, H) {
     routes.push({ cells });
   }
 
-  // Horizontal band (2 rows) from A's centre row to the corner columns, then
-  // vertical band (2 cols) from the corner rows to B's centre row.
   function addHV(ryOff, cxOff) {
     const ry = ay + ryOff;
     const cx = bx + cxOff;
@@ -119,9 +144,6 @@ function bandRoutesBetween(a, b, roomIdAt, W, H) {
     for (let y = y0; y <= y1; y++) coords.push([cx, y], [cx + 1, y]);
     tryCells(coords);
   }
-
-  // Vertical band (2 cols) from A's centre col to the corner rows, then
-  // horizontal band (2 rows) from the corner columns to B's centre col.
   function addVH(cxOff, ryOff) {
     const cx = ax + cxOff;
     const ry = by + ryOff;
@@ -135,13 +157,8 @@ function bandRoutesBetween(a, b, roomIdAt, W, H) {
     for (let x = x0; x <= x1; x++) coords.push([x, ry], [x, ry + 1]);
     tryCells(coords);
   }
-
-  for (const ryOff of [0, -1]) {
-    for (const cxOff of [0, -1]) addHV(ryOff, cxOff);
-  }
-  for (const cxOff of [0, -1]) {
-    for (const ryOff of [0, -1]) addVH(cxOff, ryOff);
-  }
+  for (const ryOff of [0, -1]) for (const cxOff of [0, -1]) addHV(ryOff, cxOff);
+  for (const cxOff of [0, -1]) for (const ryOff of [0, -1]) addVH(cxOff, ryOff);
   return routes;
 }
 
@@ -208,7 +225,6 @@ function shortestPath(cells, W, H, startIdx, goalIdx, blocked) {
   return path;
 }
 
-/** Convert an array of cells to Set for blocking predicates. */
 function cellSet(sliceList, from = 0) {
   const set = new Set();
   for (let i = from; i < sliceList.length; i++) {
@@ -217,7 +233,6 @@ function cellSet(sliceList, from = 0) {
   return set;
 }
 
-/** Slices are compatible if none of their cells touch (4-adjacency or shared). */
 function slicesCompatible(a, b, W) {
   for (const ca of a.cells) {
     const ax = ca % W;
@@ -229,6 +244,299 @@ function slicesCompatible(a, b, W) {
     }
   }
   return true;
+}
+
+const pairKey = (a, b) => (a < b ? a * 1000 + b : b * 1000 + a);
+
+/**
+ * Romero rule 7: choose main room-graph edges (corridor connections) from the
+ * valid room pairs so the graph is connected, every room has degree >= 2 and
+ * the cyclomatic number E - V + 1 >= max(1, floor(V / 3)).
+ */
+function selectMainEdges(rng, pairs, roomCount) {
+  if (pairs.length === 0) return null;
+  const byRoom = Array.from({ length: roomCount }, () => []);
+  for (const [a, b] of pairs) {
+    byRoom[a].push(b);
+    byRoom[b].push(a);
+  }
+  const selected = new Set();
+  const deg = new Array(roomCount).fill(0);
+  function addEdge(a, b) {
+    const key = pairKey(a, b);
+    if (selected.has(key)) return false;
+    selected.add(key);
+    deg[a]++;
+    deg[b]++;
+    return true;
+  }
+
+  // 1) Every room degree >= 2 (no dead-end rooms).
+  const order = rng.shuffle(Array.from({ length: roomCount }, (_, i) => i));
+  for (const r of order) {
+    while (deg[r] < 2) {
+      const cands = byRoom[r].filter((nb) => !selected.has(pairKey(r, nb)));
+      if (cands.length === 0) return null;
+      const low = cands.filter((nb) => deg[nb] < 2);
+      const pick = rng.pick(low.length ? low : cands);
+      addEdge(r, pick);
+    }
+  }
+
+  // 2) Connected.
+  function components() {
+    const comp = new Array(roomCount).fill(-1);
+    let count = 0;
+    for (let start = 0; start < roomCount; start++) {
+      if (comp[start] !== -1) continue;
+      comp[start] = count;
+      const stack = [start];
+      while (stack.length) {
+        const cur = stack.pop();
+        for (const nb of byRoom[cur]) {
+          if (selected.has(pairKey(cur, nb)) && comp[nb] === -1) {
+            comp[nb] = count;
+            stack.push(nb);
+          }
+        }
+      }
+      count++;
+    }
+    return { comp, count };
+  }
+  for (;;) {
+    const c = components();
+    if (c.count <= 1) break;
+    const cross = pairs.filter(
+      ([a, b]) => !selected.has(pairKey(a, b)) && c.comp[a] !== c.comp[b]
+    );
+    if (cross.length === 0) return null;
+    const [a, b] = rng.pick(cross);
+    addEdge(a, b);
+  }
+
+  // 3) Enough independent loops.
+  const needCycles = Math.max(1, Math.floor(roomCount / 3));
+  const targetEdges = roomCount - 1 + needCycles;
+  while (selected.size < targetEdges) {
+    const unused = pairs.filter(([a, b]) => !selected.has(pairKey(a, b)));
+    if (unused.length === 0) return null;
+    const [a, b] = rng.pick(unused);
+    addEdge(a, b);
+  }
+  return pairs.filter(([a, b]) => selected.has(pairKey(a, b)));
+}
+
+/** Validate flow properties of the actual carved corridor graph. */
+function actualFlowOK(corridorCellSet, roomIdAt, W, H, roomCount) {
+  // Corridor cell components; each component connects all rooms it touches.
+  const seen = new Set();
+  const edgeSet = new Set();
+  const deg = new Array(roomCount).fill(0);
+  const adj = Array.from({ length: roomCount }, () => new Set());
+  function edge(a, b) {
+    if (a === b) return;
+    const k = pairKey(a, b);
+    if (edgeSet.has(k)) return;
+    edgeSet.add(k);
+    deg[a]++;
+    deg[b]++;
+    adj[a].add(b);
+    adj[b].add(a);
+  }
+  for (const start of corridorCellSet) {
+    if (seen.has(start)) continue;
+    const roomsTouched = new Set();
+    const stack = [start];
+    seen.add(start);
+    while (stack.length) {
+      const cur = stack.pop();
+      const cx = cur % W;
+      const cy = (cur - cx) / W;
+      for (const [dx, dy] of DIRS) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const ni = ny * W + nx;
+        const rid = roomIdAt[ni];
+        if (rid >= 0) roomsTouched.add(rid);
+        else if (corridorCellSet.has(ni) && !seen.has(ni)) {
+          seen.add(ni);
+          stack.push(ni);
+        }
+      }
+    }
+    const arr = Array.from(roomsTouched);
+    for (let i = 0; i < arr.length; i++) {
+      for (let j = i + 1; j < arr.length; j++) edge(arr[i], arr[j]);
+    }
+  }
+  // Connected + degrees.
+  if (roomCount <= 1) return true;
+  const vis = new Set([0]);
+  const q = [0];
+  while (q.length) {
+    const cur = q.pop();
+    for (const nb of adj[cur]) {
+      if (!vis.has(nb)) {
+        vis.add(nb);
+        q.push(nb);
+      }
+    }
+  }
+  if (vis.size !== roomCount) return false;
+  for (let i = 0; i < roomCount; i++) if (deg[i] < 2) return false;
+  const cycles = edgeSet.size - roomCount + 1;
+  return cycles >= Math.max(1, Math.floor(roomCount / 3));
+}
+
+/**
+ * Plan secret alcoves (Romero rule 6): 2-wide hidden alcoves off straight
+ * 2-wide corridor sides. Returns list of placements or null when `want` cannot
+ * be placed (layout retries).
+ */
+function planSecretAlcoves(rng, want, cells, roomIdAt, corridorCellSet, normalDoorCells, corridorSectorMax, W, H) {
+  const inBounds = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+  const empty = (x, y) => {
+    if (!inBounds(x, y)) return false;
+    const idx = y * W + x;
+    return cells[idx] < 0 && roomIdAt[idx] < 0;
+  };
+  const candidates = [];
+  const seenKey = new Set();
+
+  function makeCandidate(out, along, side1, side2, s, depth, ownCells, doorCells, chamberCells) {
+    const key = ownCells.join(',');
+    if (seenKey.has(key)) return;
+    seenKey.add(key);
+    candidates.push({
+      dir: out[0] === 0 ? 'h' : 'v',
+      out,
+      along,
+      sideCells: [side1, side2],
+      doorCells: doorCells.slice(),
+      chamberCells: chamberCells.slice(),
+      ownCells: ownCells.slice(),
+      depth,
+    });
+  }
+
+  function tryPosition(out, along, x, y) {
+    const [odx, ody] = out;
+    const [adx, ady] = along;
+    const s1 = [x, y];
+    const s2 = [x + adx, y + ady];
+    const i1 = [x - odx, y - ody];
+    const i2 = [x + adx - odx, y + ady - ody];
+    for (const p of [s1, s2, i1, i2]) if (!inBounds(p[0], p[1])) return;
+    const idxS1 = s1[1] * W + s1[0];
+    const idxS2 = s2[1] * W + s2[0];
+    const idxI1 = i1[1] * W + i1[0];
+    const idxI2 = i2[1] * W + i2[0];
+    const sid = cells[idxS1];
+    if (sid < 0 || sid >= corridorSectorMax) return; // must be a corridor sector
+    if (cells[idxS2] !== sid || cells[idxI1] !== sid || cells[idxI2] !== sid) return;
+    if (!corridorCellSet.has(idxS1) || !corridorCellSet.has(idxS2)) return;
+    if (normalDoorCells.has(idxS1) || normalDoorCells.has(idxS2)) return;
+    // Door layer cells (adjacent outward) + chamber layers.
+    const door1 = s1[0] + odx;
+    const door1y = s1[1] + ody;
+    const door2 = s2[0] + odx;
+    const door2y = s2[1] + ody;
+    if (!empty(door1, door1y) || !empty(door2, door2y)) return;
+    for (const depth of [1, 2]) {
+      const layer1 = [
+        [door1 + odx, door1y + ody],
+        [door2 + odx, door2y + ody],
+      ];
+      if (!empty(layer1[0][0], layer1[0][1]) || !empty(layer1[1][0], layer1[1][1])) break;
+      const chamberCoords = layer1.slice();
+      if (depth === 2) {
+        const layer2 = [
+          [door1 + 2 * odx, door1y + 2 * ody],
+          [door2 + 2 * odx, door2y + 2 * ody],
+        ];
+        if (!empty(layer2[0][0], layer2[0][1]) || !empty(layer2[1][0], layer2[1][1])) break;
+        chamberCoords.push(...layer2);
+      }
+      const ownCoord = [[door1, door1y], [door2, door2y], ...chamberCoords];
+      const own = new Set(ownCoord.map(([cx, cy]) => cy * W + cx));
+      const allowedCorridor = new Set([idxS1, idxS2]);
+      const chamberSet = new Set(chamberCoords.map(([cx, cy]) => cy * W + cx));
+      let valid = true;
+      for (const [cx, cy] of ownCoord) {
+        const idx = cy * W + cx;
+        for (const [dx, dy] of DIRS) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (!inBounds(nx, ny)) continue;
+          const ni = ny * W + nx;
+          if (own.has(ni)) continue;
+          if (allowedCorridor.has(ni)) {
+            // Only hidden-door cells may touch the corridor side cells; a
+            // chamber cell touching the corridor would open a second hole.
+            if (chamberSet.has(idx)) {
+              valid = false;
+              break;
+            }
+            continue;
+          }
+          if (!empty(nx, ny)) {
+            valid = false;
+            break;
+          }
+        }
+        if (!valid) break;
+      }
+      if (!valid) continue;
+      const doorCells = [door1y * W + door1, door2y * W + door2];
+      const chamberCells = chamberCoords.map(([cx, cy]) => cy * W + cx);
+      makeCandidate(out, along, idxS1, idxS2, sid, depth, Array.from(own), doorCells, chamberCells);
+    }
+  }
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const idx = y * W + x;
+      if (!corridorCellSet.has(idx)) continue;
+      // Horizontal corridor -> north/south sides; vertical -> east/west.
+      tryPosition([0, 1], [1, 0], x, y);
+      tryPosition([0, -1], [1, 0], x, y);
+      tryPosition([1, 0], [0, 1], x, y);
+      tryPosition([-1, 0], [0, 1], x, y);
+    }
+  }
+  if (candidates.length < want) return null;
+
+  const chosen = [];
+  const reserved = new Set();
+  for (const cand of rng.shuffle(candidates)) {
+    if (chosen.length >= want) break;
+    let ok = true;
+    for (const c of cand.ownCells) {
+      if (reserved.has(c)) {
+        ok = false;
+        break;
+      }
+      const cx = c % W;
+      const cy = Math.floor(c / W);
+      for (const [dx, dy] of DIRS) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        if (reserved.has(ny * W + nx)) {
+          ok = false;
+          break;
+        }
+      }
+      if (!ok) break;
+    }
+    if (!ok) continue;
+    chosen.push(cand);
+    for (const c of cand.ownCells) reserved.add(c);
+  }
+  if (chosen.length < want) return null;
+  return chosen;
 }
 
 /**
@@ -251,7 +559,7 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     }
   }
 
-  // --- Room graph: valid 2-wide band routes between every pair.
+  // --- Room pairs with valid 2-wide band routes.
   const pairRoutes = new Map();
   const pairs = [];
   for (let a = 0; a < rooms.length; a++) {
@@ -265,81 +573,24 @@ export function planLayout(rng, params, sizeDef, themeDef) {
   }
   if (pairs.length === 0) return null;
 
-  // Connectivity of the pair graph.
-  const adj = rooms.map(() => []);
-  for (const [a, b] of pairs) {
-    adj[a].push(b);
-    adj[b].push(a);
-  }
-  {
-    const seen = new Uint8Array(rooms.length);
-    const stack = [0];
-    seen[0] = 1;
-    let n = 0;
-    while (stack.length) {
-      const cur = stack.pop();
-      n++;
-      for (const nb of adj[cur]) {
-        if (!seen[nb]) {
-          seen[nb] = 1;
-          stack.push(nb);
-        }
-      }
-    }
-    if (n !== rooms.length) return null;
-  }
+  // Main room graph edges (Romero 7: connected, degree>=2, enough loops).
+  const allEdges = selectMainEdges(rng, pairs, rooms.length);
+  if (!allEdges) return null;
 
-  // Randomised Prim spanning tree over the pair graph.
-  const inTree = new Uint8Array(rooms.length);
-  inTree[0] = 1;
-  let treeCount = 1;
-  const treeEdges = [];
-  while (treeCount < rooms.length) {
-    const frontier = [];
-    for (const [a, b] of pairs) {
-      if (inTree[a] !== inTree[b]) frontier.push([a, b]);
-    }
-    const edge = rng.pick(frontier);
-    treeEdges.push(edge);
-    const nextRoom = inTree[edge[0]] ? edge[1] : edge[0];
-    inTree[nextRoom] = 1;
-    treeCount++;
-  }
-  const treeKeys = new Set(treeEdges.map(([a, b]) => a * 1000 + b));
-  const extraCandidates = pairs.filter(([a, b]) => !treeKeys.has(a * 1000 + b));
-  const extraCount = Math.min(extraCandidates.length, Math.max(1, Math.floor(rooms.length / 4)));
-  const extraEdges = rng.shuffle(extraCandidates).slice(0, extraCount);
-  const allEdges = treeEdges.concat(extraEdges);
-
-  // --- Carve corridor bands.
-  const corridorCellSet = new Set();
-  for (const [a, b] of allEdges) {
-    const routes = pairRoutes.get(a * 1000 + b);
-    // Prefer routes that add at least one new corridor cell.
-    const withNew = routes.filter((rt) => rt.cells.some((c) => !corridorCellSet.has(c)));
-    const pool = withNew.length ? withNew : routes;
-    const route = rng.pick(pool);
-    for (const c of route.cells) corridorCellSet.add(c);
-  }
-  if (corridorCellSet.size === 0) return null;
-
-  // Every room<->corridor opening must be full band width (>= 2 cells). A band
-  // grazing an unrelated room at a corner would create a 1-cell hole; reject
-  // that layout and let the caller retry.
-  function roomOpeningsWide() {
+  // Every room<->corridor opening must be full band width (>= 2 cells).
+  function roomOpeningsWide(cset) {
     for (const r of rooms) {
       const isCorridor = (x, y) => {
         if (x < 0 || y < 0 || x >= W || y >= H) return false;
         const idx = y * W + x;
-        return roomIdAt[idx] < 0 && corridorCellSet.has(idx);
+        return roomIdAt[idx] < 0 && cset.has(idx);
       };
       const sides = [
-        // north wall: cells at y = gy + gh, x = gx..gx+gw-1
         () => {
-          const y = r.gy + r.gh;
+          const y0 = r.gy + r.gh;
           let run = 0;
           for (let x = r.gx; x < r.gx + r.gw; x++) {
-            if (isCorridor(x, y)) run++;
+            if (isCorridor(x, y0)) run++;
             else {
               if (run === 1) return false;
               run = 0;
@@ -348,10 +599,10 @@ export function planLayout(rng, params, sizeDef, themeDef) {
           return run !== 1;
         },
         () => {
-          const y = r.gy - 1;
+          const y0 = r.gy - 1;
           let run = 0;
           for (let x = r.gx; x < r.gx + r.gw; x++) {
-            if (isCorridor(x, y)) run++;
+            if (isCorridor(x, y0)) run++;
             else {
               if (run === 1) return false;
               run = 0;
@@ -360,10 +611,10 @@ export function planLayout(rng, params, sizeDef, themeDef) {
           return run !== 1;
         },
         () => {
-          const x = r.gx + r.gw;
+          const x0 = r.gx + r.gw;
           let run = 0;
           for (let y = r.gy; y < r.gy + r.gh; y++) {
-            if (isCorridor(x, y)) run++;
+            if (isCorridor(x0, y)) run++;
             else {
               if (run === 1) return false;
               run = 0;
@@ -372,10 +623,10 @@ export function planLayout(rng, params, sizeDef, themeDef) {
           return run !== 1;
         },
         () => {
-          const x = r.gx - 1;
+          const x0 = r.gx - 1;
           let run = 0;
           for (let y = r.gy; y < r.gy + r.gh; y++) {
-            if (isCorridor(x, y)) run++;
+            if (isCorridor(x0, y)) run++;
             else {
               if (run === 1) return false;
               run = 0;
@@ -388,7 +639,30 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     }
     return true;
   }
-  if (!roomOpeningsWide()) return null;
+
+  // --- Carve corridor bands, rejecting any route that would create a narrow
+  // (1-cell) unintended room opening along a corridor side.
+  const corridorCellSet = new Set();
+  const origRoomWide = roomOpeningsWide;
+  for (const [a, b] of allEdges) {
+    const routes = pairRoutes.get(a * 1000 + b);
+    const withNew = routes.filter((rt) => rt.cells.some((c) => !corridorCellSet.has(c)));
+    const order = rng.shuffle((withNew.length ? withNew : routes).slice());
+    let chosen = null;
+    for (const rt of order) {
+      const test = new Set(corridorCellSet);
+      for (const c of rt.cells) test.add(c);
+      if (origRoomWide(test)) {
+        chosen = rt;
+        break;
+      }
+    }
+    if (!chosen) return null;
+    for (const c of chosen.cells) corridorCellSet.add(c);
+  }
+  if (corridorCellSet.size === 0) return null;
+  if (!roomOpeningsWide(corridorCellSet)) return null;
+  if (!actualFlowOK(corridorCellSet, roomIdAt, W, H, rooms.length)) return null;
 
   // --- Continuous corridor runs (4-connected components) -> sectors.
   const corridorCellsSorted = Array.from(corridorCellSet).sort((x, y) => x - y);
@@ -419,7 +693,7 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     comps.push(comp);
   }
 
-  // --- Sector ids: rooms 0..R-1, corridor runs next, doors appended later.
+  // --- Sector ids: rooms 0..R-1, corridor runs next, doors/pools/secrets after.
   const cells = new Int32Array(N).fill(-1);
   for (const r of rooms) {
     for (let y = r.gy; y < r.gy + r.gh; y++) {
@@ -435,47 +709,197 @@ export function planLayout(rng, params, sizeDef, themeDef) {
   }
   const firstDoorSector = rooms.length + comps.length;
 
-  // Room cell lists for quick lookups.
+  // Initial room cell lists.
   const roomCells = rooms.map(() => []);
   for (let i = 0; i < N; i++) {
     const rid = roomIdAt[i];
     if (rid >= 0) roomCells[rid].push(i);
   }
 
-  // --- Start and exit rooms: farthest pair in cell graph (doors not yet cut).
-  const centerIdx = rooms.map((r) => {
-    const [cx, cy] = cellXY(r);
-    return cy * W + cx;
-  });
-  const roomDist = rooms.map((_, i) => {
-    const res = bfsCells(cells, W, H, centerIdx[i], null);
-    return rooms.map((__, j) => res.dist[centerIdx[j]]);
-  });
-  let bestDist = -1;
-  const bestPairs = [];
-  for (let a = 0; a < rooms.length; a++) {
-    for (let b = a + 1; b < rooms.length; b++) {
-      const d = roomDist[a][b];
-      if (d < 0) continue;
-      if (d > bestDist) {
-        bestDist = d;
-        bestPairs.length = 0;
-        bestPairs.push([a, b]);
-      } else if (d === bestDist) {
-        bestPairs.push([a, b]);
+  // --- Curated corridor look + dim corridor light (<=112).
+  const corridorLook = themeDef.corridor;
+  const corridorFloorFlat = corridorLook.floor;
+  const corridorCeilingFlat = corridorLook.ceiling;
+  const corridorLightRaw = Math.round(rng.int(corridorLook.light[0], corridorLook.light[1]) / 8) * 8;
+  const clampedCorridorLight = Math.max(96, Math.min(112, corridorLightRaw));
+
+  // --- Room looks: cycle through curated looks; start/exit never pool looks.
+  const lookList = themeDef.rooms;
+  const lookOrder = rng.shuffle(lookList.map((_, i) => i));
+  const safeLookIdx = lookList.map((l, i) => (l.pool ? -1 : i)).filter((i) => i >= 0);
+  const lookUseCount = new Array(lookList.length).fill(0);
+  const roomLookIdx = new Array(rooms.length).fill(0);
+  if (safeLookIdx.length === 0 || lookList.length === 0) return null;
+  for (const r of rooms) {
+    const li = lookOrder[r.id % lookList.length];
+    roomLookIdx[r.id] = li;
+    lookUseCount[li]++;
+  }
+
+  // --- Sunken hazard pools strictly inside pool-look rooms (safe ring >=1).
+  const poolRooms = [];
+  for (const r of rooms) {
+    const look = lookList[roomLookIdx[r.id]];
+    if (!look.pool) continue;
+    const iw = r.gw - 2;
+    const ih = r.gh - 2;
+    if (iw < 1 || ih < 1) return null;
+    const pw = iw <= 1 ? 1 : rng.int(Math.min(2, iw), Math.min(3, iw));
+    const ph = ih <= 1 ? 1 : rng.int(Math.min(2, ih), Math.min(3, ih));
+    const px = r.gx + 1 + rng.int(0, iw - pw);
+    const py = r.gy + 1 + rng.int(0, ih - ph);
+    const poolCells = [];
+    for (let y = py; y < py + ph; y++) {
+      for (let x = px; x < px + pw; x++) {
+        poolCells.push(y * W + x);
       }
     }
+    poolRooms.push({
+      roomId: r.id,
+      sectorId: -1,
+      flat: look.pool.flat,
+      special: look.pool.special,
+      gx: px,
+      gy: py,
+      gw: pw,
+      gh: ph,
+      cells: poolCells,
+      lookId: look.id,
+    });
   }
-  if (bestPairs.length === 0) return null;
-  const chosenPair = rng.pick(bestPairs);
-  const swap = rng.chance(0.5);
-  const startRoom = swap ? chosenPair[1] : chosenPair[0];
-  const exitRoom = swap ? chosenPair[0] : chosenPair[1];
-  const startCell = centerIdx[startRoom];
-  const exitCell = centerIdx[exitRoom];
 
-  // --- Door slice candidates: 2 cells across a straight, isolated corridor
-  // run, with 2 same-sector corridor neighbours on both sides.
+  // --- Landmarks (Romero 8): 1 sky courtyard + 2 pillar rooms among non-pool
+  // rooms (pool rooms get landmark "pool"). Start/exit are allowed.
+  const roomLandmarks = rooms.map((r) => (lookList[roomLookIdx[r.id]].pool ? 'pool' : null));
+  const poolRoomSet = new Set(poolRooms.map((p) => p.roomId));
+  const eligibleLandmarkRooms = rooms.filter((r) => !poolRoomSet.has(r.id)).map((r) => r.id);
+  if (eligibleLandmarkRooms.length < 3) return null;
+  const landmarkOrder = rng.shuffle(eligibleLandmarkRooms);
+  const courtyardRoom = landmarkOrder[0];
+  const pillarRooms = [landmarkOrder[1], landmarkOrder[2]];
+  roomLandmarks[courtyardRoom] = 'courtyard';
+  const pillarCells = new Set();
+  const pillarSetByRoom = new Map();
+  for (const rid of pillarRooms) {
+    roomLandmarks[rid] = 'pillars';
+    const r = rooms[rid];
+    const iw = r.gw - 2;
+    const ih = r.gh - 2;
+    if (iw < 1 || ih < 1) return null;
+    let pw = 1;
+    let ph = 1;
+    if (rng.chance(0.5) && (iw >= 2 || ih >= 2)) {
+      if (ih >= 2 && (iw < 2 || rng.chance(0.5))) {
+        pw = 1;
+        ph = 2;
+      } else if (iw >= 2) {
+        pw = 2;
+        ph = 1;
+      }
+    }
+    if (pw > iw || ph > ih) {
+      pw = 1;
+      ph = ih >= 2 ? 2 : 1;
+    }
+    const px = r.gx + 1 + rng.int(0, iw - pw);
+    const py = r.gy + 1 + rng.int(0, ih - ph);
+    const pcells = [];
+    for (let y = py; y < py + ph; y++) {
+      for (let x = px; x < px + pw; x++) {
+        const idx = y * W + x;
+        cells[idx] = -1; // void pillar hole inside the room
+        pillarCells.add(idx);
+        pcells.push(idx);
+      }
+    }
+    pillarSetByRoom.set(rid, pcells);
+  }
+
+  // --- Start/exit rooms: farthest pair in the actual carved cell graph
+  // (pools open, pillar cells void), measured between nearest safe cells.
+  for (const r of rooms) roomCells[r.id] = roomCells[r.id].filter((c) => cells[c] >= 0);
+  const poolRoomSet2 = new Set(poolRooms.map((p) => p.roomId));
+  function nearestCell(rid) {
+    const r = rooms[rid];
+    const [rcx, rcy] = cellXY(r);
+    let best = roomCells[rid][0];
+    if (best === undefined) return -1;
+    let bestD = Infinity;
+    for (const idx of roomCells[rid]) {
+      const gx = idx % W;
+      const gy = Math.floor(idx / W);
+      const d = Math.abs(gx - rcx) + Math.abs(gy - rcy);
+      if (d < bestD || (d === bestD && idx < best)) {
+        bestD = d;
+        best = idx;
+      }
+    }
+    return best;
+  }
+  let startRoom = -1;
+  let exitRoom = -1;
+  let startCell = -1;
+  let exitCell = -1;
+  {
+    let bestVal = -1;
+    const bestCands = [];
+    for (let a = 0; a < rooms.length; a++) {
+      const sIdx = nearestCell(a);
+      if (sIdx < 0) return null;
+      const res = bfsCells(cells, W, H, sIdx, null);
+      const distRoom = new Array(rooms.length).fill(Infinity);
+      for (let i = 0; i < N; i++) {
+        const rid = roomIdAt[i];
+        if (rid < 0 || cells[i] < 0) continue;
+        const d = res.dist[i];
+        if (d >= 0 && d < distRoom[rid]) distRoom[rid] = d;
+      }
+      let farRoom = -1;
+      let farD = -1;
+      for (let b = 0; b < rooms.length; b++) {
+        if (b === a || distRoom[b] === Infinity) continue;
+        if (distRoom[b] > farD) {
+          farD = distRoom[b];
+          farRoom = b;
+        }
+      }
+      if (farRoom < 0 || farD <= 0) continue;
+      if (farD > bestVal) {
+        bestVal = farD;
+        bestCands.length = 0;
+        bestCands.push([a, farRoom, sIdx]);
+      } else if (farD === bestVal) {
+        bestCands.push([a, farRoom, sIdx]);
+      }
+    }
+    if (bestCands.length === 0) return null;
+    const pick = rng.pick(bestCands);
+    startRoom = pick[0];
+    exitRoom = pick[1];
+    startCell = pick[2];
+    exitCell = nearestCell(exitRoom);
+  }
+
+  // Start/exit rooms must be safe (never pool-look rooms): remove any pool
+  // from the chosen rooms and reassign them to a safe look.
+  for (const rid of [startRoom, exitRoom]) {
+    if (!poolRoomSet2.has(rid)) continue;
+    const pi = poolRooms.findIndex((p) => p.roomId === rid);
+    if (pi >= 0) poolRooms.splice(pi, 1);
+    poolRoomSet2.delete(rid);
+    const oldLi = roomLookIdx[rid];
+    let li = safeLookIdx.reduce(
+      (best, cur) => (lookUseCount[cur] < lookUseCount[best] ? cur : best),
+      safeLookIdx[0]
+    );
+    lookUseCount[oldLi] = Math.max(0, lookUseCount[oldLi] - 1);
+    roomLookIdx[rid] = li;
+    lookUseCount[li]++;
+    roomLandmarks[rid] = null;
+  }
+  if (!rooms[startRoom] || !rooms[exitRoom]) return null;
+
+  // --- Door slice candidates (2 cells across a straight corridor run).
   const slices = [];
   const seenSlice = new Set();
   function isVoid(x, y) {
@@ -485,7 +909,6 @@ export function planLayout(rng, params, sizeDef, themeDef) {
   function addSlice(dir, x, y) {
     let a, b, negA, negB, posA, posB;
     if (dir === 'h') {
-      // 1 col x 2 rows, walk east/west.
       if (x < 1 || x >= W - 1 || y < 0 || y + 1 >= H) return;
       if (!isVoid(x, y - 1) || !isVoid(x, y + 2)) return;
       const c1 = y * W + x;
@@ -500,7 +923,6 @@ export function planLayout(rng, params, sizeDef, themeDef) {
       a = c1;
       b = c2;
     } else {
-      // 2 cols x 1 row, walk north/south.
       if (y < 1 || y >= H - 1 || x < 0 || x + 1 >= W) return;
       if (!isVoid(x - 1, y) || !isVoid(x + 2, y)) return;
       const c1 = y * W + x;
@@ -534,7 +956,6 @@ export function planLayout(rng, params, sizeDef, themeDef) {
       addSlice('v', x, y);
     }
   }
-  if (slices.length === 0) return null;
 
   // --- Path start -> exit, for lock ordering.
   const path = shortestPath(cells, W, H, startCell, exitCell, null);
@@ -558,7 +979,7 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     if (res.dist[exitCell] < 0) lockCandidates.push(sl);
   }
 
-  // --- Plan doors & keys.
+  // --- Plan normal doors & keys.
   const doorPlan = [];
   const keysPlan = [];
   const colorPool = rng.shuffle(LOCK_COLORS);
@@ -573,7 +994,6 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     let planned = false;
     for (let attemptK = desired; attemptK >= 1 && !planned; attemptK--) {
       for (let tryN = 0; tryN < 60 && !planned; tryN++) {
-        // Pick attemptK non-touching lock slices, ordered along the path.
         const shuffled = rng.shuffle(lockCandidates);
         const picked = [];
         for (const sl of shuffled) {
@@ -583,7 +1003,6 @@ export function planLayout(rng, params, sizeDef, themeDef) {
         if (picked.length < attemptK) continue;
         picked.sort((a, b) => a.pathPos - b.pathPos);
         const colors = colorPool.slice(0, attemptK);
-        // Regions before each lock: block locks i..k-1.
         const chosenRooms = [];
         let ok = true;
         for (let i = 0; i < attemptK; i++) {
@@ -604,7 +1023,6 @@ export function planLayout(rng, params, sizeDef, themeDef) {
           chosenRooms.push(rng.pick(pool));
         }
         if (!ok) continue;
-        // BFS simulation with keys collected from rooms.
         const keyByRoom = new Map();
         chosenRooms.forEach((rid, i) => keyByRoom.set(rid, colors[i]));
         const lockByCell = new Map();
@@ -632,7 +1050,6 @@ export function planLayout(rng, params, sizeDef, themeDef) {
             if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
             const ni = ny * W + nx;
             if (visited[ni] || cells[ni] < 0) continue;
-            // Locked door cells are only passable with the matching key.
             if (lockByCell.has(ni) && !haveKeys.has(lockByCell.get(ni))) continue;
             visited[ni] = 1;
             queue.push(ni);
@@ -640,14 +1057,12 @@ export function planLayout(rng, params, sizeDef, themeDef) {
         }
         if (!reachedRooms.has(exitRoom)) continue;
         if (chosenRooms.some((rid) => !reachedRooms.has(rid))) continue;
-        // Re-check each key room reachable before its own lock.
         for (let i = 0; i < attemptK; i++) {
           const blocked = cellSet(picked, i);
           const res = bfsCells(cells, W, H, startCell, (c) => blocked.has(c));
           if (!roomCells[chosenRooms[i]].some((c) => res.dist[c] >= 0)) ok = false;
         }
         if (!ok) continue;
-        // Start room must be leaveable without keys.
         {
           const blocked = cellSet(picked, 0);
           const res = bfsCells(cells, W, H, startCell, (c) => blocked.has(c));
@@ -660,7 +1075,6 @@ export function planLayout(rng, params, sizeDef, themeDef) {
           }
           if (!canLeave) continue;
         }
-        // Accept.
         planned = true;
         picked.forEach((sl, i) => {
           const color = colors[i];
@@ -710,101 +1124,105 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     }
   }
 
-  // --- Assign door sectors (after corridor sectors so open < door ids).
+  // Assign normal door sectors now (needed for occupancy during secret plan).
   for (let i = 0; i < doorPlan.length; i++) {
     const d = doorPlan[i];
     d.sectorId = firstDoorSector + i;
     for (const c of d.cells) cells[c] = d.sectorId;
   }
-  const doorBySector = new Map();
-  for (const d of doorPlan) doorBySector.set(d.sectorId, d);
+  const normalDoorCells = new Set();
+  for (const d of doorPlan) for (const c of d.cells) normalDoorCells.add(c);
+  let nextSectorId = firstDoorSector + doorPlan.length;
 
-  // --- Sector definitions from curated theme looks.
-  // Every corridor sector shares the single corridor look. Rooms cycle
-  // through the curated room looks (good spread); start/exit rooms are
-  // reassigned to a safe (non-pool) look if the cycle would give them a pool.
-  const corridorLook = themeDef.corridor;
-  const corridorFloorFlat = corridorLook.floor;
-  const corridorCeilingFlat = corridorLook.ceiling;
-  const corridorLightRaw = Math.round(rng.int(corridorLook.light[0], corridorLook.light[1]) / 8) * 8;
-  const clampedCorridorLight = Math.max(96, Math.min(240, corridorLightRaw));
-
-  const lookList = themeDef.rooms;
-  const lookOrder = rng.shuffle(lookList.map((_, i) => i));
-  const safeLookIdx = lookList.map((l, i) => (l.pool ? -1 : i)).filter((i) => i >= 0);
-  const lookUseCount = new Array(lookList.length).fill(0);
-  const roomLookIdx = new Array(rooms.length).fill(0);
-  if (safeLookIdx.length === 0) return null;
-  for (const r of rooms) {
-    let li = lookOrder[r.id % lookList.length];
-    if (lookList[li].pool && (r.id === startRoom || r.id === exitRoom)) {
-      // Reassign deterministically to the least-used safe look.
-      li = safeLookIdx.reduce((best, cur) => (lookUseCount[cur] < lookUseCount[best] ? cur : best), safeLookIdx[0]);
-    }
-    roomLookIdx[r.id] = li;
-    lookUseCount[li]++;
+  // Assign pool sectors now (final pool rooms after start/exit pool removal).
+  for (const pr of poolRooms) {
+    pr.sectorId = nextSectorId++;
+    for (const c of pr.cells) cells[c] = pr.sectorId;
   }
 
-  // --- Sunken hazard pools: small rectangles strictly inside pool-look
-  // rooms, leaving a >= 1-cell safe ring on every side.
-  const poolRooms = [];
-  let nextSectorId = firstDoorSector + doorPlan.length;
-  for (const r of rooms) {
-    const look = lookList[roomLookIdx[r.id]];
-    if (!look.pool) continue;
-    const iw = r.gw - 2; // interior cells after the 1-cell safe ring
-    const ih = r.gh - 2;
-    if (iw < 1 || ih < 1) return null;
-    // Scaled to the room: 3-wide room (interior 1) gets 1x1; larger rooms
-    // get 2..3 cells per side (clamped to the interior).
-    const pw = iw <= 1 ? 1 : rng.int(Math.min(2, iw), Math.min(3, iw));
-    const ph = ih <= 1 ? 1 : rng.int(Math.min(2, ih), Math.min(3, ih));
-    const px = r.gx + 1 + rng.int(0, iw - pw);
-    const py = r.gy + 1 + rng.int(0, ih - ph);
-    const sectorId = nextSectorId++;
-    const poolCells = [];
-    for (let y = py; y < py + ph; y++) {
-      for (let x = px; x < px + pw; x++) {
-        const idx = y * W + x;
-        cells[idx] = sectorId;
-        poolCells.push(idx);
-      }
+  // --- Secrets (Romero 6): hidden 2-wide alcoves off straight corridor sides.
+  const wantSecrets = sizeDef.secretCount || 0;
+  let secretPlans = [];
+  if (wantSecrets > 0) {
+    const corridorSectorMax = firstDoorSector; // corridor sector ids < firstDoorSector
+    const plans = planSecretAlcoves(
+      rng,
+      wantSecrets,
+      cells,
+      roomIdAt,
+      corridorCellSet,
+      normalDoorCells,
+      corridorSectorMax,
+      W,
+      H
+    );
+    if (!plans) return null;
+    secretPlans = plans;
+    for (const pl of plans) {
+      pl.doorSectorId = nextSectorId++;
+      pl.chamberSectorId = nextSectorId++;
+      for (const c of pl.doorCells) cells[c] = pl.doorSectorId;
+      for (const c of pl.chamberCells) cells[c] = pl.chamberSectorId;
     }
-    poolRooms.push({
-      roomId: r.id,
-      sectorId,
-      flat: look.pool.flat,
-      special: look.pool.special,
-      gx: px,
-      gy: py,
-      gw: pw,
-      gh: ph,
-      cells: poolCells,
-      lookId: look.id,
-    });
   }
   const totalSectors = nextSectorId;
 
+  // --- Door registry (normal + secret hidden doors).
+  const doorBySector = new Map();
+  for (const d of doorPlan) {
+    d.secret = false;
+    doorBySector.set(d.sectorId, d);
+  }
+  for (const pl of secretPlans) {
+    doorPlan.push({
+      cells: pl.doorCells.slice(),
+      locked: false,
+      color: null,
+      special: 1,
+      faceTex: corridorLook.wall,
+      dir: pl.dir,
+      sectorId: pl.doorSectorId,
+      secret: true,
+    });
+    doorBySector.set(pl.doorSectorId, {
+      cells: pl.doorCells,
+      locked: false,
+      color: null,
+      special: 1,
+      faceTex: corridorLook.wall,
+      dir: pl.dir,
+      sectorId: pl.doorSectorId,
+      secret: true,
+    });
+  }
+
+  // --- Sector definitions.
   const sectorDefs = new Array(totalSectors);
   const sectorTrim = new Array(totalSectors).fill(themeDef.corridor.trim);
   const sectorWall = new Array(totalSectors).fill(themeDef.corridor.wall);
 
   for (const r of rooms) {
     const look = lookList[roomLookIdx[r.id]];
-    const roll = rng.next();
-    const floor = roll < 0.22 ? 16 : roll < 0.38 ? -16 : 0;
-    const ceilMin = Math.max(112, look.ceil[0]);
-    const ceilMax = Math.max(ceilMin, look.ceil[1]);
-    let ceiling = Math.round(rng.int(ceilMin, ceilMax) / 8) * 8;
-    ceiling = Math.min(320, Math.max(96, ceiling));
+    const landmark = roomLandmarks[r.id];
+    const floor = rng.chance(0.5) ? 16 : -16; // rooms are always +16 or -16
+    const ceilLo = Math.max(8, Math.ceil(look.ceil[0] / 16));
+    const ceilHi = Math.max(ceilLo, Math.floor(look.ceil[1] / 16));
+    let ceiling = rng.int(ceilLo, ceilHi) * 16;
+    if (ceiling < 128) ceiling = 128;
+    if (ceiling > 320) ceiling = 320;
     if (ceiling < floor + 96) ceiling = floor + 96;
+    let ceilingFlat = look.ceiling;
+    if (landmark === 'courtyard') {
+      ceilingFlat = SKY_FLAT;
+      if (ceiling < 160) ceiling = 160;
+    }
     const light = Math.round(rng.int(look.light[0], look.light[1]) / 8) * 8;
     sectorDefs[r.id] = {
       id: r.id,
       floor,
       ceiling,
       floorFlat: look.floor,
-      ceilingFlat: look.ceiling,
+      ceilingFlat,
       light: Math.max(96, Math.min(240, light)),
       special: 0,
       tag: 0,
@@ -813,6 +1231,28 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     sectorTrim[r.id] = look.trim;
     sectorWall[r.id] = look.wall;
   }
+  // Ensure at least one bright sector (>=192); corridors are the dim end.
+  {
+    let bright = false;
+    for (const r of rooms) {
+      if (sectorDefs[r.id].light >= 192) {
+        bright = true;
+        break;
+      }
+    }
+    if (!bright) {
+      const r = rooms[0];
+      const look = lookList[roomLookIdx[r.id]];
+      const target = Math.min(240, Math.max(192, Math.ceil(look.light[1] / 8) * 8));
+      sectorDefs[r.id].light = Math.max(96, Math.min(240, target));
+      // keep within look light range
+      if (sectorDefs[r.id].light > look.light[1]) {
+        sectorDefs[r.id].light = Math.floor(look.light[1] / 8) * 8;
+      }
+      if (sectorDefs[r.id].light < 192) return null;
+    }
+  }
+
   for (const pr of poolRooms) {
     const roomSec = sectorDefs[pr.roomId];
     sectorDefs[pr.sectorId] = {
@@ -834,7 +1274,7 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     sectorDefs[sid] = {
       id: sid,
       floor: 0,
-      ceiling: themeDef.corridorCeiling,
+      ceiling: 112,
       floorFlat: corridorFloorFlat,
       ceilingFlat: corridorCeilingFlat,
       light: clampedCorridorLight,
@@ -860,31 +1300,61 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     sectorTrim[d.sectorId] = corridorLook.trim;
     sectorWall[d.sectorId] = corridorLook.wall;
   }
-
-  // Placement cells per room exclude sunken pool cells: keys, suits and all
-  // things may only spawn on the safe room ring.
-  for (const r of rooms) {
-    roomCells[r.id] = roomCells[r.id].filter((c) => cells[c] === r.id);
+  const secretChambers = [];
+  for (const pl of secretPlans) {
+    sectorDefs[pl.doorSectorId].floor = 0;
+    sectorDefs[pl.doorSectorId].ceiling = 0;
+    sectorDefs[pl.chamberSectorId] = {
+      id: pl.chamberSectorId,
+      floor: 0,
+      ceiling: themeDef.corridorCeiling,
+      floorFlat: corridorFloorFlat,
+      ceilingFlat: corridorCeilingFlat,
+      light: clampedCorridorLight,
+      special: SECRET_SPECIAL,
+      tag: 0,
+      kind: 'secret',
+    };
+    sectorTrim[pl.chamberSectorId] = corridorLook.trim;
+    sectorWall[pl.chamberSectorId] = corridorLook.wall;
+    secretChambers.push({
+      doorSectorId: pl.doorSectorId,
+      chamberSectorId: pl.chamberSectorId,
+      doorCells: pl.doorCells.slice(),
+      chamberCells: pl.chamberCells.slice(),
+      cells: pl.chamberCells.slice(),
+      depth: pl.depth,
+      dir: pl.dir,
+      gx: Math.min(...pl.chamberCells.map((c) => c % W)),
+      gy: Math.min(...pl.chamberCells.map((c) => Math.floor(c / W))),
+    });
   }
 
-  // --- Start position & angle (facing exit).
+  // Placement cells per room exclude pools, pillars and any other carve.
+  for (const r of rooms) {
+    roomCells[r.id] = roomCells[r.id].filter((c) => cells[c] === r.id);
+    if (roomCells[r.id].length === 0) return null;
+  }
+
+  // --- Start position & angle (facing exit): choose a safe room cell closest
+  // to the room centre (pillar rooms may have a void centre).
   const minX = -(W * CELL_SIZE) / 2;
   const minY = -(H * CELL_SIZE) / 2;
-  const [rsx, rsy] = cellXY(rooms[startRoom]);
-  const [rex, rey] = cellXY(rooms[exitRoom]);
   const start = {
-    x: minX + rsx * CELL_SIZE + CELL_SIZE / 2,
-    y: minY + rsy * CELL_SIZE + CELL_SIZE / 2,
+    x: minX + (startCell % W) * CELL_SIZE + CELL_SIZE / 2,
+    y: minY + Math.floor(startCell / W) * CELL_SIZE + CELL_SIZE / 2,
     angle: 0,
     roomId: startRoom,
   };
-  const dx = minX + rex * CELL_SIZE + CELL_SIZE / 2 - start.x;
-  const dy = minY + rey * CELL_SIZE + CELL_SIZE / 2 - start.y;
+  const targetX = minX + (exitCell % W) * CELL_SIZE + CELL_SIZE / 2;
+  const targetY = minY + Math.floor(exitCell / W) * CELL_SIZE + CELL_SIZE / 2;
+  const dx = targetX - start.x;
+  const dy = targetY - start.y;
   let ang = Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
   ang = ((ang % 360) + 360) % 360;
   start.angle = ang;
 
-  // Monster/item count target (area based).
+  // Monster/item count target (area based, on safe room cells).
   const totalRoomCells = roomCells.reduce((s, arr) => s + arr.length, 0);
   const mRule = MONSTER_RULES[params.monsters] || MONSTER_RULES.medium;
   let monsterTarget = 0;
@@ -906,6 +1376,9 @@ export function planLayout(rng, params, sizeDef, themeDef) {
     sectorWall,
     roomLookIdx,
     poolRooms,
+    secretChambers,
+    pillarCells,
+    roomLandmarks,
     doorBySector,
     doors: doorPlan,
     keysPlan,

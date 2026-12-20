@@ -163,7 +163,7 @@ function weightedPick(rng, weights) {
  * the key placements for progression.
  */
 export function placeThings(layout, geom, themeDef, params, rng) {
-  const { rooms, roomCells, start, startRoom, keysPlan, monsterTarget, poolRooms } = layout;
+  const { rooms, roomCells, start, startRoom, keysPlan, monsterTarget, poolRooms, secretChambers } = layout;
   const poolCellsByRoom = new Map();
   for (const pr of poolRooms || []) poolCellsByRoom.set(pr.roomId, pr.cells);
   const { bounds } = geom;
@@ -334,6 +334,27 @@ export function placeThings(layout, geom, themeDef, params, rng) {
       addThing(x, y, 0, reward.type, reward.kind, reward.label, null);
       poolRewardSummary.push({ roomId: pr.roomId, sectorId: pr.sectorId, type: reward.type, label: reward.label, x, y });
     }
+  }
+
+  // --- Secret chamber rewards: every hidden chamber holds one upgrade
+  // pickup on a chamber cell (classic targets excluded from Doom II things).
+  const secretRewards = [];
+  for (const ch of secretChambers || []) {
+    let rewardPool =
+      monsterTarget >= 22
+        ? POOL_REWARDS_HIGH
+        : monsterTarget >= 10
+          ? POOL_REWARDS_MID
+          : POOL_REWARDS_BASIC;
+    if (classic) rewardPool = rewardPool.filter((r) => !r.doom2Only);
+    const cellIdx = rng.pick(ch.cells);
+    const cx = cellIdx % layout.width;
+    const cy = Math.floor(cellIdx / layout.width);
+    const x = bounds.minX + cx * cellSize + cellSize / 2;
+    const y = bounds.minY + cy * cellSize + cellSize / 2;
+    const reward = rng.pick(rewardPool);
+    addThing(x, y, 0, reward.type, reward.kind, reward.label, null);
+    secretRewards.push({ chamberSectorId: ch.chamberSectorId, type: reward.type, label: reward.label, x, y });
   }
 
   // --- Weapons.

@@ -116,7 +116,8 @@ test('start room is reachable without keys and exit room is the graph-farthest r
   for (const theme of THEMES) {
     for (const size of ['small', 'medium']) {
       const m = generateLevel({ seed: 2024, theme, size, keys: false });
-      // BFS distance from start cell to each room center cell (doors open)
+      // BFS distance from the start cell to each room's nearest floor cell
+      // (doors open; pillars are void, pools are open).
       const { width: W, height: H, cells } = m.grid;
       const startIdx = cellAt(m, m.progression.start.x, m.progression.start.y);
       const dist = new Int32Array(W * H).fill(-1);
@@ -136,12 +137,22 @@ test('start room is reachable without keys and exit room is the graph-farthest r
           q.push(ni);
         }
       }
+      const roomDist = (r) => {
+        let best = Infinity;
+        for (let y = r.gy; y < r.gy + r.gh; y++) {
+          for (let x = r.gx; x < r.gx + r.gw; x++) {
+            const d = dist[y * W + x];
+            if (d >= 0 && d < best) best = d;
+          }
+        }
+        return best;
+      };
       const exitRoom = m.rooms.find((r) => r.id === m.progression.exit.roomId);
-      const dExit = dist[(exitRoom.gy + Math.floor(exitRoom.gh / 2)) * W + exitRoom.gx + Math.floor(exitRoom.gw / 2)];
+      const dExit = roomDist(exitRoom);
       assert.ok(dExit > 0);
       for (const r of m.rooms) {
-        const d = dist[(r.gy + Math.floor(r.gh / 2)) * W + r.gx + Math.floor(r.gw / 2)];
-        assert.ok(d <= dExit, `room ${r.id} is farther than the exit room`);
+        const d = roomDist(r);
+        assert.ok(d <= dExit, `room ${r.id} (dist ${d}) is farther than the exit room (${dExit})`);
       }
       // start room is not the exit room
       assert.notEqual(m.progression.start.roomId, m.progression.exit.roomId);

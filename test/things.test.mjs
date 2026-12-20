@@ -50,26 +50,27 @@ function checkThings(m, label) {
     assert.ok(Number.isInteger(t.angle));
     assert.ok(t.x >= m.bounds.minX && t.x <= m.bounds.maxX);
     assert.ok(t.y >= m.bounds.minY && t.y <= m.bounds.maxY);
-    const room = roomAtPoint(m, t.x, t.y);
-    assert.ok(room, `thing ${t.label} not inside a room (${t.x},${t.y})`);
-    assert.equal(m.sectors[room.sectorId].kind === 'room' || m.sectors[room.sectorId].kind === 'exit', true);
     const cgx = Math.floor((t.x - m.bounds.minX) / m.cellSize);
     const cgy = Math.floor((t.y - m.bounds.minY) / m.cellSize);
     const cellSec = m.grid.cells[cgy * m.grid.width + cgx];
+    assert.ok(cellSec >= 0, `thing ${t.label} on void/pillar cell`);
     const cellKind = m.sectors[cellSec].kind;
-    if (cellKind === 'pool') {
-      // Only upgrade pickups may sit in sunken pools; never suit/keys/player/
-      // monsters/decor (decor only appears in rooms, players/monsters elsewhere).
-      assert.ok(isUpgradePickup(t), `thing ${t.label} (${t.kind}/${t.type}) on pool cell`);
+    const room = roomAtPoint(m, t.x, t.y);
+    if (cellKind === 'pool' || cellKind === 'secret') {
+      // Upgrade pickups may sit in sunken pools and secret chambers; never
+      // suit/keys/player/monsters/decor.
+      assert.ok(isUpgradePickup(t), `thing ${t.label} (${t.kind}/${t.type}) on ${cellKind} cell`);
     } else {
       assert.ok(cellKind === 'room' || cellKind === 'exit', `thing ${t.label} on ${cellKind} cell`);
+      assert.ok(room, `thing ${t.label} not inside a room (${t.x},${t.y})`);
+      assert.equal(m.sectors[room.sectorId].kind === 'room' || m.sectors[room.sectorId].kind === 'exit', true);
+      const minX = m.bounds.minX + room.gx * m.cellSize;
+      const maxX = minX + room.gw * m.cellSize;
+      const minY = m.bounds.minY + room.gy * m.cellSize;
+      const maxY = minY + room.gh * m.cellSize;
+      assert.ok(t.x - minX >= 24 && maxX - t.x >= 24, `thing ${t.label} too close to room wall X`);
+      assert.ok(t.y - minY >= 24 && maxY - t.y >= 24, `thing ${t.label} too close to room wall Y`);
     }
-    const minX = m.bounds.minX + room.gx * m.cellSize;
-    const maxX = minX + room.gw * m.cellSize;
-    const minY = m.bounds.minY + room.gy * m.cellSize;
-    const maxY = minY + room.gh * m.cellSize;
-    assert.ok(t.x - minX >= 24 && maxX - t.x >= 24, `thing ${t.label} too close to room wall X`);
-    assert.ok(t.y - minY >= 24 && maxY - t.y >= 24, `thing ${t.label} too close to room wall Y`);
     // player start only needs >= 16 clearance; placement uses room center cell (>= 32)
     if (t.type !== 1) {
       const dx = t.x - m.progression.start.x;
@@ -106,7 +107,9 @@ function checkThings(m, label) {
   // Every pool holds at least one upgrade reward; only upgrade pickups (and
   // not the suit) occupy pool cells.
   const poolIds = new Set(m.sectors.filter((s) => s.kind === 'pool').map((s) => s.id));
+  const secretIds = new Set(m.sectors.filter((s) => s.kind === 'secret').map((s) => s.id));
   const rewardByPool = new Map();
+  const rewardBySecret = new Map();
   for (const t of m.things) {
     const gx = Math.floor((t.x - m.bounds.minX) / m.cellSize);
     const gy = Math.floor((t.y - m.bounds.minY) / m.cellSize);
@@ -114,11 +117,23 @@ function checkThings(m, label) {
     if (poolIds.has(cellSec)) {
       assert.ok(isUpgradePickup(t), `pool thing ${t.label} is not an upgrade pickup`);
       rewardByPool.set(cellSec, (rewardByPool.get(cellSec) || 0) + 1);
+    } else if (secretIds.has(cellSec)) {
+      assert.ok(isUpgradePickup(t), `secret thing ${t.label} is not an upgrade pickup`);
+      rewardBySecret.set(cellSec, (rewardBySecret.get(cellSec) || 0) + 1);
     }
   }
   for (const sid of poolIds) {
     assert.ok((rewardByPool.get(sid) || 0) >= 1, `pool sector ${sid} has no reward pickup`);
   }
+  for (const sid of secretIds) {
+    assert.equal(rewardBySecret.get(sid) || 0, 1, `secret sector ${sid} reward count`);
+  }
+  // Secrets: one reward per chamber, keys/player/monsters never inside.
+  assert.equal(
+    m.stats.secrets,
+    secretIds.size,
+    `stats.secrets ${m.stats.secrets} != ${secretIds.size}`
+  );
 }
 
 test('thing placement invariants across themes, sizes, seeds, keys and monster levels', () => {

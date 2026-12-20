@@ -28,6 +28,7 @@ test('curated look tables: safe room floors, pool looks carry a liquid pool', ()
       assert.ok(typeof def.doorFace === 'string' && def.doorFace.length <= 8);
       assert.ok(typeof def.exitTex === 'string' && def.exitTex.length <= 8);
       assert.ok(def.corridorCeiling >= 96 && def.corridorCeiling <= 320);
+      assert.ok(c.light[1] <= 112, `${label}: corridor light must be <=112 dim reference`);
 
       assert.ok(Array.isArray(def.rooms), `${label}: no room looks`);
       assert.ok(def.rooms.length >= 3 && def.rooms.length <= 4, `${label}: ${def.rooms.length} room looks`);
@@ -49,9 +50,14 @@ test('curated look tables: safe room floors, pool looks carry a liquid pool', ()
         walls.add(look.wall);
         assert.notEqual(look.wall, c.wall, `${label}: room look duplicates corridor wall`);
         assert.ok(Array.isArray(look.light) && look.light.length === 2);
-        assert.ok(look.light[0] >= 96 && look.light[1] <= 240 && look.light[0] <= look.light[1]);
+        assert.ok(look.light[0] >= 144 && look.light[1] <= 240 && look.light[0] <= look.light[1]);
+        assert.ok(look.light[1] >= 192, `${label}/${look.id}: room look must allow a bright room`);
         assert.ok(Array.isArray(look.ceil) && look.ceil.length === 2);
-        assert.ok(look.ceil[0] >= 112 && look.ceil[1] <= 320 && look.ceil[0] <= look.ceil[1]);
+        assert.ok(look.ceil[0] >= 128 && look.ceil[1] <= 320 && look.ceil[0] <= look.ceil[1]);
+        assert.equal(look.ceil[0] % 16, 0);
+        assert.equal(look.ceil[1] % 16, 0);
+        assert.equal(look.light[0] % 8, 0);
+        assert.equal(look.light[1] % 8, 0);
         if (look.pool) {
           poolLooks++;
           assert.equal(typeof look.pool.flat, 'string');
@@ -114,11 +120,19 @@ function collectCohesion(m, themeDef) {
     const sec = m.sectors[sid];
     const walls = wallTextures.get(sid) || new Set();
     assert.ok(walls.size <= 1, `room ${r.id} has multiple wall textures: ${[...walls].join(',')}`);
+    const isCourtyard = r.landmark === 'courtyard';
+    if (isCourtyard) {
+      assert.equal(sec.ceilingFlat, 'F_SKY1', `courtyard room ${r.id} ceilingFlat`);
+      assert.ok(sec.ceiling >= 160, `courtyard room ${r.id} ceiling >= 160`);
+    }
     const matches = walls.size === 1
       ? themeDef.rooms.filter(
-          (l) => l.wall === [...walls][0] && l.floor === sec.floorFlat && l.ceiling === sec.ceilingFlat
+          (l) =>
+            l.wall === [...walls][0] &&
+            l.floor === sec.floorFlat &&
+            (isCourtyard || l.ceiling === sec.ceilingFlat)
         )
-      : themeDef.rooms.filter((l) => l.floor === sec.floorFlat && l.ceiling === sec.ceilingFlat);
+      : themeDef.rooms.filter((l) => l.floor === sec.floorFlat);
     assert.equal(
       matches.length,
       1,
@@ -127,6 +141,7 @@ function collectCohesion(m, themeDef) {
     const look = matches[0];
     assert.equal(sec.special, 0, `room ${r.id} must be safe`);
     assert.equal(isLiquidFlat(sec.floorFlat), false, `room ${r.id} floor is liquid`);
+    if (!isCourtyard) assert.equal(sec.ceilingFlat, look.ceiling, `room ${r.id} ceilingFlat`);
     assert.ok(sec.light >= look.light[0] && sec.light <= look.light[1], `room ${r.id} light ${sec.light} not in look`);
     assert.ok(sec.ceiling >= look.ceil[0] && sec.ceiling <= look.ceil[1], `room ${r.id} ceiling ${sec.ceiling} not in look band`);
     roomLook.set(sid, look);
@@ -177,8 +192,8 @@ function collectCohesion(m, themeDef) {
     } else if (fCorr && bCorr) trim = cLook.trim;
     else if (!fCorr && !bCorr) trim = roomLook.get(fsd.sector < bsd.sector ? fsd.sector : bsd.sector).trim;
     else trim = fCorr ? roomLook.get(bsd.sector).trim : roomLook.get(fsd.sector).trim;
-    const expUpper = fs.ceiling !== bs.ceiling ? trim : '-';
-    const expLower = fs.floor !== bs.floor ? trim : '-';
+    const expUpper = fs.ceiling !== bs.ceiling || fs.ceilingFlat !== bs.ceilingFlat ? trim : '-';
+    const expLower = fs.floor !== bs.floor || fs.floorFlat !== bs.floorFlat ? trim : '-';
     assert.equal(fsd.upper, expUpper, `portal ${ld.v1}->${ld.v2} front upper`);
     assert.equal(bsd.upper, expUpper, `portal ${ld.v1}->${ld.v2} back upper`);
     assert.equal(fsd.lower, expLower, `portal ${ld.v1}->${ld.v2} front lower`);
@@ -283,11 +298,12 @@ test('generated levels: safe rooms + sunken interior pools, fair suits, no thing
                   assert.equal(side.middle, '-');
                 }
               }
-              // Every non-pool cell in the room rectangle is the room sector.
+              // Every non-pool, non-pillar cell in the room rect is the room sector.
               for (let y = room.gy; y < room.gy + room.gh; y++) {
                 for (let x = room.gx; x < room.gx + room.gw; x++) {
                   const cid = m.grid.cells[y * m.grid.width + x];
                   const inPool = x >= x0 && x <= x1 && y >= y0 && y <= y1;
+                  if (!inPool && cid === -1 && room.landmark === 'pillars') continue;
                   assert.equal(cid, inPool ? s.id : room.sectorId, `${label}: room ${room.id} cell ${x},${y}`);
                 }
               }
@@ -299,7 +315,9 @@ test('generated levels: safe rooms + sunken interior pools, fair suits, no thing
               else assert.ok(!roomPool.has(r.id), `${label}: safe-look room ${r.id} has a pool`);
             }
 
-            // Start and exit rooms are safe and pool-free.
+            const poolIds = new Set(m.sectors.filter((x) => x.kind === 'pool').map((x) => x.id));
+            const secretIds = new Set(m.sectors.filter((x) => x.kind === 'secret').map((x) => x.id));
+            // Start and exit rooms are safe and pool-free (pillar voids allowed).
             for (const [role, roomId] of [
               ['start', m.progression.start.roomId],
               ['exit', m.progression.exit.roomId],
@@ -311,43 +329,56 @@ test('generated levels: safe rooms + sunken interior pools, fair suits, no thing
               assert.equal(roomLook.get(room.sectorId).pool, undefined, `${label}: ${role} room pool look`);
               for (let y = room.gy; y < room.gy + room.gh; y++) {
                 for (let x = room.gx; x < room.gx + room.gw; x++) {
-                  assert.equal(m.grid.cells[y * m.grid.width + x], room.sectorId, `${label}: ${role} room has pool cell`);
+                  const cid = m.grid.cells[y * m.grid.width + x];
+                  assert.ok(
+                    cid === room.sectorId || (cid === -1 && room.landmark === 'pillars'),
+                    `${label}: ${role} room has non-room cell (${cid})`
+                  );
+                  assert.ok(!poolIds.has(cid), `${label}: ${role} room has pool cell`);
                 }
               }
             }
 
             // Sector special/flat invariants.
             for (const s of m.sectors) {
-              assert.ok([0, 5, 7].includes(s.special), `${label}: sector ${s.id} special ${s.special}`);
+              assert.ok([0, 5, 7, 9].includes(s.special), `${label}: sector ${s.id} special ${s.special}`);
               const liquid = isLiquidFlat(s.floorFlat);
               if (s.kind === 'pool') {
                 assert.equal(liquid, true);
                 assert.equal(s.special, hazardSpecialForFlat(s.floorFlat));
+              } else if (s.kind === 'secret') {
+                assert.equal(s.special, 9, `${label}: secret special`);
+                assert.equal(liquid, false);
               } else {
                 assert.equal(liquid, false, `${label}: non-pool sector ${s.id} liquid`);
                 assert.equal(s.special, 0, `${label}: non-pool sector ${s.id} special ${s.special}`);
               }
             }
 
-            // Pool cells hold upgrade pickups only; every pool has >= 1
-            // reward; everything else sits on room/exit floor.
+            // Pool/secret cells hold upgrade pickups only; every pool has >= 1
+            // reward and each secret has exactly 1; everything else on room floor.
             const UPGRADE_KINDS = new Set(['weapon', 'ammo', 'health', 'armor', 'item']);
             const isUpgrade = (t) => UPGRADE_KINDS.has(t.kind) && t.type !== 2024;
             const DOOM2_ONLY = new Set([82, 83, 64, 65, 66, 67, 68, 69, 71]);
-            const poolIds = new Set(m.sectors.filter((x) => x.kind === 'pool').map((x) => x.id));
             const rewardByPool = new Map();
+            const rewardBySecret = new Map();
             let poolCellThingCount = 0;
             for (const t of m.things) {
               const secId = cellSectorAt(m, t.x, t.y);
               assert.ok(secId >= 0, `${label}: thing ${t.label} outside grid`);
-              if (m.sectors[secId].kind === 'pool') {
-                assert.ok(isUpgrade(t), `${label}: non-upgrade thing ${t.label} (${t.kind}/${t.type}) on pool cell`);
+              if (m.sectors[secId].kind === 'pool' || m.sectors[secId].kind === 'secret') {
+                const sk = m.sectors[secId].kind;
+                assert.ok(isUpgrade(t), `${label}: non-upgrade thing ${t.label} (${t.kind}/${t.type}) on ${sk} cell`);
                 assert.ok(!['key', 'player', 'monster', 'decor'].includes(t.kind));
                 if (game !== 'doom2') {
-                  assert.ok(!DOOM2_ONLY.has(t.type), `${label}: Doom II-only thing ${t.type} in classic pool`);
+                  assert.ok(!DOOM2_ONLY.has(t.type), `${label}: Doom II-only thing ${t.type} in classic ${sk}`);
                 }
-                rewardByPool.set(secId, (rewardByPool.get(secId) || 0) + 1);
-                poolCellThingCount++;
+                if (sk === 'pool') {
+                  rewardByPool.set(secId, (rewardByPool.get(secId) || 0) + 1);
+                  poolCellThingCount++;
+                } else {
+                  rewardBySecret.set(secId, (rewardBySecret.get(secId) || 0) + 1);
+                }
               } else {
                 assert.ok(
                   m.sectors[secId].kind === 'room' || m.sectors[secId].kind === 'exit',
@@ -359,9 +390,11 @@ test('generated levels: safe rooms + sunken interior pools, fair suits, no thing
               const got = rewardByPool.get(sid) || 0;
               assert.ok(got >= 1, `${label}: pool sector ${sid} has no reward pickup`);
               const psec = poolBySector.get(sid);
-              // at most one thing per pool cell
               const poolCellCount = psec ? m.grid.cells.filter((c) => c === sid).length : 0;
               assert.ok(got <= poolCellCount, `${label}: pool ${sid} has ${got} things in ${poolCellCount} cells`);
+            }
+            for (const sid of secretIds) {
+              assert.equal(rewardBySecret.get(sid) || 0, 1, `${label}: secret sector ${sid} reward count`);
             }
             assert.ok(poolCellThingCount >= roomPool.size, `${label}: pool rewards missing`);
 
