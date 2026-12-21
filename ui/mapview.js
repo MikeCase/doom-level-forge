@@ -107,6 +107,70 @@ function poolLook(sec, i) {
   };
 }
 
+/* Secret chambers (sector.kind === 'secret'): hidden violet alcoves with a gold hatch */
+function secretFill(sec, i) {
+  const ln = clamp(((sec.light ?? 104) - 96) / 96, 0, 1);
+  const j = (Math.sin((i + 1) * 12.9898) * 43758.5453) % 1;
+  return col(clamp(0.33 + (ln - 0.5) * 0.07 + j * 0.012, 0.24, 0.46), 0.082, 296);
+}
+/* Hidden-door cells wear the corridor's cloth so the secret stays disguised */
+function corridorFill(pal, sec, i) {
+  const base = pal.corr;
+  const ln = clamp(((sec.light ?? 160) - 112) / 120, 0, 1);
+  const j = (Math.sin((i + 1) * 12.9898) * 43758.5453) % 1;
+  return col(clamp(base.l + (ln - 0.5) * 0.1 + j * 0.012, 0.1, 0.75), base.c, base.h);
+}
+
+/* Landmark badges drawn in the overlay: sky courtyard = star, pillar room = column */
+function drawLandmarkBadge(c, x, y, type, R, inkC) {
+  c.save();
+  c.beginPath();
+  c.arc(x, y, R, 0, TAU);
+  c.fillStyle = 'rgba(11,8,7,0.86)';
+  c.fill();
+  c.strokeStyle = type === 'courtyard' ? col(0.76, 0.05, 236, 0.92) : col(0.82, 0.055, 80, 0.88);
+  c.lineWidth = 1.3;
+  c.stroke();
+  if (type === 'courtyard') {
+    const r1 = R * 0.68;
+    const r2 = R * 0.24;
+    c.beginPath();
+    for (let k = 0; k < 8; k++) {
+      const ang = (Math.PI / 4) * k - Math.PI / 2;
+      const rr = k % 2 === 0 ? r1 : r2;
+      const px = x + Math.cos(ang) * rr;
+      const py = y + Math.sin(ang) * rr;
+      if (k === 0) c.moveTo(px, py);
+      else c.lineTo(px, py);
+    }
+    c.closePath();
+    c.fillStyle = col(0.93, 0.045, 232);
+    c.fill();
+    c.strokeStyle = inkC;
+    c.lineWidth = 1;
+    c.lineJoin = 'miter';
+    c.stroke();
+  } else {
+    const sw = R * 0.36;
+    const sh = R * 0.98;
+    const cw = R * 0.82;
+    const ch = R * 0.24;
+    c.fillStyle = col(0.9, 0.045, 86);
+    c.strokeStyle = inkC;
+    c.lineWidth = 0.9;
+    const parts = [
+      [x - sw / 2, y - sh / 2 + ch * 0.72, sw, sh - ch * 1.44],
+      [x - cw / 2, y - sh / 2, cw, ch],
+      [x - cw / 2, y + sh / 2 - ch, cw, ch],
+    ];
+    for (const [px, py, pw, ph] of parts) {
+      c.fillRect(px, py, pw, ph);
+      c.strokeRect(px, py, pw, ph);
+    }
+  }
+  c.restore();
+}
+
 function sectorFill(pal, sec, i) {
   if (sec.kind === 'pool') return poolLook(sec, i).fill;
   const base = sec.kind === 'exit' ? pal.exit
@@ -319,20 +383,38 @@ export class MapView {
     s.fillStyle = col(pal.stageB[0], pal.stageB[1], pal.stageB[2], 0.62);
     s.fillRect(bx0, byTop, bw, bh);
 
-    // ── floor fills (one rect per non-void cell) ──
+    // secret chambers' hidden doors: those door sectors wear corridor cloth, never the amber door hatch
+    const hiddenDoorSectors = new Set();
+    for (const l of level.linedefs) {
+      if (l.kind !== 'secret-door') continue;
+      for (const si of [l.front, l.back]) {
+        const side = si >= 0 ? level.sidedefs[si] : null;
+        const sid = side ? side.sector : -1;
+        if (sid >= 0 && secs[sid] && secs[sid].kind === 'door') hiddenDoorSectors.add(sid);
+      }
+    }
+
+    // ── floor fills (one rect per non-void cell; -1 inside pillar rooms stays empty for columns) ──
     const fills = new Array(secs.length);
     const poolFills = new Array(secs.length);
     for (let i = 0; i < secs.length; i++) {
-      if (secs[i] && secs[i].kind === 'pool') {
-        const look = poolLook(secs[i], i);
+      const sec = secs[i];
+      if (sec && sec.kind === 'pool') {
+        const look = poolLook(sec, i);
         poolFills[i] = look;
         fills[i] = look.fill;
+      } else if (sec && sec.kind === 'secret') {
+        fills[i] = secretFill(sec, i);
+      } else if (sec && sec.kind === 'door' && hiddenDoorSectors.has(i)) {
+        fills[i] = corridorFill(pal, sec, i);
       } else {
-        fills[i] = sectorFill(pal, secs[i], i);
+        fills[i] = sectorFill(pal, sec, i);
       }
     }
     const doorCells = [];
     const poolCells = [];
+    const secretCells = [];
+    const secretBox = new Map(); // secret sector id → cell bounds
     for (let gy = 0; gy < gridH; gy++) {
       const top = byBottom - (gy + 1) * cellPx;
       for (let gx = 0; gx < gridW; gx++) {
@@ -341,8 +423,41 @@ export class MapView {
         const x = bx0 + gx * cellPx;
         s.fillStyle = fills[sid] || '#1a1d21';
         s.fillRect(x, top, cellPx + 0.6, cellPx + 0.6);
-        if (secs[sid] && secs[sid].kind === 'door') doorCells.push([x, top, sid]);
-        else if (secs[sid] && secs[sid].kind === 'pool') poolCells.push([x, top, sid]);
+        const kind = secs[sid] ? secs[sid].kind : '';
+        if (kind === 'door') {
+          if (!hiddenDoorSectors.has(sid)) doorCells.push([x, top, sid]);
+        } else if (kind === 'pool') {
+          poolCells.push([x, top, sid]);
+        } else if (kind === 'secret') {
+          secretCells.push([x, top, sid]);
+          const box = secretBox.get(sid);
+          if (!box) {
+            secretBox.set(sid, { gx0: gx, gy0: gy, gx1: gx, gy1: gy });
+          } else {
+            if (gx < box.gx0) box.gx0 = gx;
+            if (gx > box.gx1) box.gx1 = gx;
+            if (gy < box.gy0) box.gy0 = gy;
+            if (gy > box.gy1) box.gy1 = gy;
+          }
+        }
+      }
+    }
+
+    // landmark rooms: pillar holes and sky courtyards
+    const pillarCells = [];
+    const skyRooms = [];
+    for (const r of level.rooms || []) {
+      const sec = secs[r.sectorId];
+      if (r.landmark === 'pillars') {
+        const gx0 = Math.max(0, r.gx), gx1 = Math.min(gridW, r.gx + r.gw);
+        const gy0 = Math.max(0, r.gy), gy1 = Math.min(gridH, r.gy + r.gh);
+        for (let gy = gy0; gy < gy1; gy++) {
+          for (let gx = gx0; gx < gx1; gx++) {
+            if (cells[gy * gridW + gx] === -1) pillarCells.push([bx0 + gx * cellPx, byBottom - (gy + 1) * cellPx]);
+          }
+        }
+      } else if (r.landmark === 'courtyard' || (sec && sec.ceilingFlat === 'F_SKY1')) {
+        skyRooms.push(r);
       }
     }
 
@@ -385,6 +500,76 @@ export class MapView {
           s.lineWidth = rim;
           s.strokeRect(x + rim / 2, top + rim / 2, cellPx - rim, cellPx - rim);
         }
+      }
+    }
+
+    // ── secret chambers: violet glint + fine gold hatch so they read as hidden rooms ──
+    if (secretCells.length) {
+      for (const box of secretBox.values()) {
+        const x0 = bx0 + box.gx0 * cellPx;
+        const x1 = bx0 + (box.gx1 + 1) * cellPx;
+        const y0 = byBottom - (box.gy1 + 1) * cellPx;
+        const y1 = byBottom - box.gy0 * cellPx;
+        const cx = (x0 + x1) / 2;
+        const cy = (y0 + y1) / 2;
+        const g = s.createRadialGradient(cx, cy, 0, cx, cy, Math.max(x1 - x0, y1 - y0) * 0.72);
+        g.addColorStop(0, col(0.62, 0.14, 300, 0.3));
+        g.addColorStop(1, col(0.62, 0.14, 300, 0));
+        s.fillStyle = g;
+        s.fillRect(x0, y0, x1 - x0, y1 - y0);
+      }
+      const ts = Math.max(5, Math.round(cellPx * 0.52));
+      const tile = document.createElement('canvas');
+      tile.width = ts;
+      tile.height = ts;
+      const tc = tile.getContext('2d');
+      tc.strokeStyle = col(0.86, 0.12, 86, 0.42);
+      tc.lineWidth = 1.1;
+      tc.beginPath();
+      tc.moveTo(-1, ts + 1);
+      tc.lineTo(ts + 1, -1);
+      tc.stroke();
+      const hatch = s.createPattern(tile, 'repeat');
+      if (hatch) {
+        s.fillStyle = hatch;
+        for (const [x, top] of secretCells) s.fillRect(x, top, cellPx + 0.4, cellPx + 0.4);
+      }
+    }
+
+    // ── pillar rooms: solid dark columns with a lit cap; the wall pass rings them ──
+    for (const [x, top] of pillarCells) {
+      s.fillStyle = col(0.115, 0.012, 32);
+      s.fillRect(x, top, cellPx + 0.5, cellPx + 0.5);
+      s.fillStyle = col(0.27, 0.022, 34, 0.5);
+      s.fillRect(x + 0.5, top + 0.5, cellPx - 0.5, Math.max(1, cellPx * 0.26));
+    }
+
+    // ── sky courtyards: cool skylight wash from above + a few star specks ──
+    for (const r of skyRooms) {
+      const x0 = bx0 + r.gx * cellPx;
+      const y0 = byBottom - (r.gy + r.gh) * cellPx;
+      const rw = r.gw * cellPx;
+      const rh = r.gh * cellPx;
+      const g = s.createLinearGradient(0, y0, 0, y0 + rh);
+      g.addColorStop(0, col(0.72, 0.06, 238, 0.26));
+      g.addColorStop(0.62, col(0.72, 0.06, 238, 0));
+      s.fillStyle = g;
+      s.fillRect(x0, y0, rw, rh);
+      let seedN = ((r.id + 1) * 2654435761) >>> 0;
+      const rnd = () => {
+        seedN = (Math.imul(seedN, 1664525) + 1013904223) >>> 0;
+        return seedN / 4294967296;
+      };
+      const count = clamp(Math.round((r.gw * r.gh) / 6), 4, 10);
+      for (let k = 0; k < count; k++) {
+        const sx = x0 + rw * (0.1 + rnd() * 0.8);
+        const sy = y0 + rh * (0.12 + rnd() * 0.76);
+        if (sx > x0 + rw - 24 && sy < y0 + 24) continue; // leave the badge corner clear
+        const sr = 0.6 + rnd() * 0.75;
+        s.fillStyle = col(0.95, 0.03, 230, 0.4 + rnd() * 0.45);
+        s.beginPath();
+        s.arc(sx, sy, sr, 0, TAU);
+        s.fill();
       }
     }
 
@@ -523,6 +708,58 @@ export class MapView {
       s.restore();
     }
 
+    // hidden secret doors: corridor wall (disguised) + fine gold dashed rune + mid diamond
+    for (const l of LD) {
+      if (l.kind !== 'secret-door') continue;
+      const [x1, y1, x2, y2] = seg(l);
+      s.save();
+      s.lineCap = 'round';
+      s.shadowColor = col(pal.glow[0], pal.glow[1], pal.glow[2], 0.7);
+      s.shadowBlur = cellPx < 8 ? 5 : 8;
+      s.strokeStyle = col(pal.glow[0], pal.glow[1], pal.glow[2], 0.3);
+      s.lineWidth = wallW + 3;
+      s.beginPath();
+      s.moveTo(x1, y1);
+      s.lineTo(x2, y2);
+      s.stroke();
+      s.restore();
+      s.lineCap = 'round';
+      s.strokeStyle = col(INK[0], INK[1], INK[2], 0.72);
+      s.lineWidth = wallW + 2.2;
+      s.beginPath();
+      s.moveTo(x1, y1);
+      s.lineTo(x2, y2);
+      s.stroke();
+      s.strokeStyle = col(pal.wall[0], pal.wall[1], pal.wall[2]);
+      s.lineWidth = wallW;
+      s.beginPath();
+      s.moveTo(x1, y1);
+      s.lineTo(x2, y2);
+      s.stroke();
+      s.save();
+      const dash = Math.max(2.4, wallW * 1.7);
+      s.setLineDash([dash, Math.max(2, wallW * 1.25)]);
+      s.strokeStyle = col(0.88, 0.145, 86, 0.95);
+      s.lineWidth = clamp(cellPx * 0.14, 1.2, 1.8);
+      s.lineCap = 'butt';
+      s.beginPath();
+      s.moveTo(x1, y1);
+      s.lineTo(x2, y2);
+      s.stroke();
+      s.restore();
+      const mx = (x1 + x2) / 2;
+      const my = (y1 + y2) / 2;
+      const q = clamp(cellPx * 0.18, 2.1, 3.2);
+      s.save();
+      s.translate(mx, my);
+      s.rotate(Math.PI / 4);
+      s.fillStyle = inkC;
+      s.fillRect(-q - 1.2, -q - 1.2, (q + 1.2) * 2, (q + 1.2) * 2);
+      s.fillStyle = col(0.88, 0.145, 86);
+      s.fillRect(-q, -q, q * 2, q * 2);
+      s.restore();
+    }
+
     // doors and locked doors: body + jamb ticks (+ key-colored core for locks)
     for (const l of LD) {
       if (l.kind !== 'door' && l.kind !== 'locked') continue;
@@ -567,7 +804,7 @@ export class MapView {
       if (kc) {
         const mx = (x1 + x2) / 2;
         const my = (y1 + y2) / 2;
-        const q = clamp(cellPx * 0.3, 3, 5);
+        const q = clamp(cellPx * 0.22, 2.4, 3.6);
         s.save();
         s.translate(mx, my);
         s.rotate(Math.PI / 4);
@@ -704,6 +941,22 @@ export class MapView {
     };
 
     const prog = level.progression || {};
+
+    // landmark badges: sky courtyard (star) and pillar room (column) — tucked into a room corner
+    if (Array.isArray(level.rooms) && level.rooms.length) {
+      const inset = clamp(u * 1.05, 9, 13);
+      const R = clamp(u * 0.95, 7.6, 10.5);
+      const cs = level.cellSize || 64;
+      for (const r of level.rooms) {
+        const lm = r.landmark;
+        if (lm !== 'courtyard' && lm !== 'pillars') continue;
+        const [rx] = P(level.bounds.minX + (r.gx + r.gw) * cs, 0);
+        const [, yTop] = P(0, level.bounds.minY + (r.gy + r.gh) * cs);
+        const [, yBot] = P(0, level.bounds.minY + r.gy * cs);
+        const nearExit = !!(prog.exit && prog.exit.roomId === r.id);
+        drawLandmarkBadge(c, rx - inset, nearExit ? yBot - inset : yTop + inset, lm, R, inkC);
+      }
+    }
 
     // keycards
     for (const k of prog.keys || []) {

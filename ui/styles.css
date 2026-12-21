@@ -625,6 +625,27 @@ body {
   text-shadow: 0 1px 2px oklch(0.04 0.004 28 / 0.95);
   max-width: 36ch;
 }
+.map-caption-marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 7px;
+  margin: 5px 0 0 19px;
+  max-width: 42ch;
+  font-size: 10px;
+  line-height: 1.45;
+  letter-spacing: 0.04em;
+  color: var(--bone-dim);
+  text-shadow: 0 1px 2px oklch(0.04 0.004 28 / 0.95);
+}
+.marks-k {
+  flex: none;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+  color: var(--ember);
+}
 
 /* side-caption mode: theme name parked in the left gutter, map takes full height */
 .map-stage.is-side .map-caption {
@@ -641,6 +662,7 @@ body {
 .map-stage.is-side .map-caption-title { display: block; font-size: clamp(30px, 2.7vw, 42px); }
 .map-stage.is-side .map-caption-title::before { display: none; }
 .map-stage.is-side .map-caption-blurb { margin-left: 0; max-width: none; }
+.map-stage.is-side .map-caption-marks { margin-left: 0; max-width: none; }
 
 .map-compass {
   position: absolute;
@@ -1402,7 +1424,7 @@ body {
 }
 .sb-metrics {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   margin: 0;
   padding: 0;
 }
@@ -1563,6 +1585,11 @@ body {
 }
 
 /* 981–1180: keep the target bay on one row by dropping the brand sub-line and tightening the bay */
+@media (max-width: 1120px) {
+  .metric { padding-left: 11px; padding-right: 5px; }
+  .metric-label { letter-spacing: 0.11em; }
+}
+
 @media (max-width: 1180px) {
   .brand-title-sub { display: none; }
   .target { gap: 8px; }
@@ -1589,6 +1616,11 @@ body {
   .workspace { grid-template-columns: minmax(0, 1fr) 360px; gap: 12px; }
   .metric { padding-left: 12px; }
   .sb-name { padding-right: 24px; }
+}
+
+@media (max-width: 900px) {
+  .metric { padding-left: 8px; padding-right: 3px; }
+  .metric-label { font-size: 9.5px; letter-spacing: 0.08em; }
 }
 
 @media (max-width: 860px) {
@@ -1623,11 +1655,12 @@ body {
   .theme-swatch { height: 30px; }
 }
 
-@media (max-width: 720px) {
+/* ≤860 (stacked layouts): the strip becomes a full-width metric row + a keycards/exit row */
+@media (max-width: 860px) {
   .statusbar { grid-template-columns: minmax(0, 1fr); }
   .sb-name { display: none; }
   .metric { padding: 8px 6px 7px 10px; align-items: center; }
-  .metric-label { font-size: 9px; letter-spacing: 0.14em; }
+  .metric-label { font-size: 9px; letter-spacing: 0.12em; }
   .metric-value { font-size: 34px; }
   .metric + .metric::before { top: 8px; bottom: 8px; }
   .sb-aux {
@@ -1638,9 +1671,24 @@ body {
     box-shadow: inset 0 1px 0 oklch(0.62 0.16 32 / 0.35);
   }
   .sb-aux::before { display: none; }
+}
+
+@media (max-width: 720px) {
   .brand-title-sub { display: none; }
   .topbar { padding-top: 13px; gap: 10px; }
   .brand-kicker { font-size: 9.5px; letter-spacing: 0.14em; }
+}
+
+@media (max-width: 640px) {
+  .sb-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .metric { padding: 8px 8px 8px 10px; align-items: center; }
+  .metric-label { font-size: 10px; letter-spacing: 0.16em; }
+  .metric-value { font-size: 36px; }
+  .metric:nth-child(3n+1)::before { display: none; }
+  .metric:nth-child(n+4) {
+    border-top: 1px solid oklch(0.13 0.05 26);
+    box-shadow: inset 0 1px 0 oklch(0.64 0.16 32 / 0.38);
+  }
 }
 
 @media (max-width: 600px) {
@@ -1665,6 +1713,7 @@ body {
   .map-caption-title { font-size: 30px; gap: 8px; }
   .map-caption-title::before { width: 7px; height: 7px; }
   .map-caption-blurb { margin: 3px 0 0 15px; font-size: 10.5px; line-height: 1.4; max-width: 30ch; }
+  .map-caption-marks { margin: 4px 0 0 15px; font-size: 9.5px; max-width: none; }
   .map-compass { top: 10px; right: 11px; }
   .map-foot { left: 11px; right: 11px; bottom: 7px; }
   .map-dims { font-size: 9px; letter-spacing: 0.09em; }

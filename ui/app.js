@@ -50,7 +50,9 @@ const els = {
   statMonsters: $('stat-monsters'),
   statItems: $('stat-items'),
   statKeys: $('stat-keys'),
+  statSecrets: $('stat-secrets'),
   statExit: $('stat-exit'),
+  captionMarks: $('caption-marks'),
   pips: { blue: $('pip-blue'), yellow: $('pip-yellow'), red: $('pip-red') },
 };
 
@@ -91,6 +93,38 @@ function warpArgs(slot) {
 function freedoomFor(gameId, primary) {
   const stem = gameId === 'doom2' ? 'freedoom2.wad' : 'freedoom1.wad';
   return stem === primary ? null : stem;
+}
+
+/* Landmarks summary from rooms[].landmark (falls back to F_SKY1 rooms for older models) */
+function landmarksSummary(level) {
+  const rooms = Array.isArray(level.rooms) ? level.rooms : [];
+  const secs = Array.isArray(level.sectors) ? level.sectors : [];
+  let sky = 0;
+  let pillars = 0;
+  let pools = 0;
+  let poolRooms = 0;
+  for (const r of rooms) {
+    if (r.landmark === 'courtyard') sky++;
+    else if (r.landmark === 'pillars') pillars++;
+    else if (r.landmark === 'pool') { pools++; poolRooms++; }
+  }
+  if (!sky) {
+    for (const r of rooms) {
+      const sec = secs[r.sectorId];
+      if (sec && sec.ceilingFlat === 'F_SKY1' && r.landmark !== 'pillars' && r.landmark !== 'pool') sky++;
+    }
+  }
+  const parts = [];
+  if (sky) parts.push(sky > 1 ? `${sky} sky courtyards` : 'sky courtyard');
+  if (pillars) parts.push(`${pillars} pillar room${pillars === 1 ? '' : 's'}`);
+  if (pools) {
+    const poolSecs = secs.filter((x) => x && x.kind === 'pool');
+    const lava = poolSecs.some((x) => x.special === 5 || /^LAVA/i.test(String(x.floorFlat || '')));
+    const nuk = poolSecs.some((x) => x.special === 7 || /^(NUKAGE|SLIME)/i.test(String(x.floorFlat || '')));
+    const kind = lava && !nuk ? 'lava' : lava && nuk ? 'hazard' : 'nukage';
+    parts.push(`${pools > 1 ? `${pools} ` : ''}${kind} pool${pools === 1 ? '' : 's'}`);
+  }
+  return { parts, sky, pillars, pools, poolRooms };
 }
 
 function showFallback(title, text) {
@@ -482,12 +516,29 @@ function start(g) {
     const game = level.game || { id: gameDef.id, name: gameDef.name, iwad: gameDef.iwad };
     const slot = level.mapName || 'MAP01';
     const slotWord = /^E\dM\d$/i.test(slot) ? 'Episode map' : 'Map';
+    const secrets = Number.isFinite(st.secrets) ? st.secrets : (Array.isArray(level.sectors) ? level.sectors.filter((x) => x && x.kind === 'secret').length : 0);
+    const marks = landmarksSummary(level);
     els.gameGroup.dataset.selected = gameId;
 
     // captions and slot readouts first — the map fit reserves room for them
     els.captionKicker.textContent = `Replaces ${slot}`;
     els.captionName.textContent = theme.name || params.theme;
     els.captionBlurb.textContent = theme.blurb || '';
+    if (els.captionMarks) {
+      if (marks.parts.length) {
+        const k = document.createElement('span');
+        k.className = 'marks-k';
+        k.textContent = 'Landmarks';
+        const v = document.createElement('span');
+        v.className = 'marks-v';
+        v.textContent = marks.parts.join(' · ');
+        els.captionMarks.replaceChildren(k, v);
+        els.captionMarks.hidden = false;
+      } else {
+        els.captionMarks.replaceChildren();
+        els.captionMarks.hidden = true;
+      }
+    }
     els.brandSub.textContent = `${game.name} · ${slot}`;
     els.tagSlot.textContent = slot;
     els.tagSeed.textContent = String(params.seed);
@@ -512,7 +563,9 @@ function start(g) {
     document.title = `${slot} · ${theme.name || params.theme} — Level Forge`;
     els.canvas.setAttribute(
       'aria-label',
-      `Top-down map of ${slot} (${slotWord} slot, ${game.name}) in ${theme.name || params.theme} style: ${st.rooms ?? '?'} rooms, ${st.monsters ?? 0} monsters, ${keyList.length} keycard${keyList.length === 1 ? '' : 's'}. Player start, exit switch and pickups are marked.`
+      `Top-down map of ${slot} (${slotWord} slot, ${game.name}) in ${theme.name || params.theme} style: ${st.rooms ?? '?'} rooms, ${secrets} secret area${secrets === 1 ? '' : 's'}, ${st.monsters ?? 0} monsters, ${keyList.length} keycard${keyList.length === 1 ? '' : 's'}.` +
+      (marks.parts.length ? ` Landmarks: ${marks.parts.join(', ')}.` : '') +
+      ' Player start, exit switch, hazard pools, secret areas and pickups are marked.'
     );
 
     // map
@@ -524,6 +577,7 @@ function start(g) {
     setStat(els.statMonsters, st.monsters);
     setStat(els.statItems, st.items);
     setStat(els.statKeys, st.keys ?? keyList.length);
+    if (els.statSecrets) setStat(els.statSecrets, secrets);
 
     for (const color of ['blue', 'yellow', 'red']) {
       const pip = els.pips[color];
