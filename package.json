@@ -1,9 +1,9 @@
 {
-  "name": "doom-map-gen",
-  "version": "1.0.0",
+  "name": "doom-level-forge",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Procedural vanilla Doom level generator (Doom, Ultimate Doom, Doom II) — browser ESM, zero build, zero dependencies.",
+  "description": "Level Forge (beta) — procedural vanilla Doom level generator for Doom, Doom II and Ultimate Doom; browser ESM, zero build, zero dependencies.",
   "license": "MIT",
   "scripts": {
     "test": "node --test",

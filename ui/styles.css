@@ -292,6 +292,47 @@ body {
   transform: translateY(-3px);
 }
 
+/* Beta stamp: wordmark sits in a lockup so the chip can sit on its cap line.
+   A slightly crooked ember rule over a charred plate — stamped, not printed. */
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+}
+.beta-chip {
+  align-self: center;
+  display: inline-block;
+  padding: 3px 5px 2px 6px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+  color: var(--brim-hi);
+  background: linear-gradient(180deg, oklch(0.34 0.13 30 / 0.92), oklch(0.18 0.045 28 / 0.96));
+  border: 1px solid oklch(0.72 0.17 46 / 0.9);
+  border-radius: 2px;
+  box-shadow:
+    0 0 0 1px oklch(0.04 0.005 28 / 0.92),
+    inset 0 1px 0 oklch(0.95 0.09 62 / 0.32),
+    inset 0 -1px 0 oklch(0.06 0.02 28 / 0.6),
+    0 0 15px -5px oklch(0.74 0.175 48 / 0.65);
+  text-shadow: 0 1px 0 oklch(0.09 0.03 28 / 0.85);
+  transform: translateY(-2px) rotate(-2.5deg);
+  white-space: nowrap;
+}
+.beta-note {
+  margin: 2px 0 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.28;
+  letter-spacing: 0.01em;
+  color: var(--mute);
+  text-wrap: pretty;
+}
+
 .top-meta {
   display: flex;
   align-items: center;
@@ -868,10 +909,10 @@ body {
 .console-body {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
   flex: 1 1 auto;
   min-height: 0;
-  padding: 8px 12px;
+  padding: 6px 12px;
   overflow-y: auto;
 }
 .console-body::-webkit-scrollbar { width: 11px; }
@@ -1278,7 +1319,7 @@ body {
   flex-direction: column;
   gap: 5px;
   flex: none;
-  padding: 6px 12px;
+  padding: 5px 12px;
   background: linear-gradient(180deg, oklch(0.13 0.011 30), oklch(0.175 0.014 30));
   border-top: 1px solid oklch(0.05 0.006 28);
   box-shadow: inset 0 1px 0 oklch(0.42 0.035 34 / 0.3);
@@ -1772,6 +1813,15 @@ body {
   .export { padding: 4px 12px; gap: 3px; }
   .btn-download { min-height: 46px; font-size: 16px; }
   .build-status { min-height: 2.35em; }
+}
+
+/* 1280×720 class laptops: the beta note takes a line from the top bar, so the
+   deck gives back a pixel or two per row to keep every control on screen. */
+@media (min-width: 861px) and (max-height: 745px) {
+  .console-body { gap: 1px; padding-top: 3px; padding-bottom: 1px; }
+  .field-label { margin-bottom: 0; }
+  .theme-list { gap: 1px; }
+  .export { padding-top: 3px; padding-bottom: 3px; }
 }
 
 /* ── Reduced motion ─────────────────────────────────────────────────── */

@@ -1,18 +1,24 @@
 # Level Forge — procedural Doom maps in the browser
 
+> **Beta** — this is an early public build. Fixes and updates are coming soon; expect rough
+> edges, and bug reports are welcome.
+
 A static, no-build web app that forges a playable vanilla Doom level from a seed and
 downloads it as a `.wad`. Everything — layout, sectors, doors, keys, things, binary WAD
 assembly and BSP node building — runs client-side in your browser. No backend, no build step,
 no tracking.
+
+**Live site:** https://mikecase.github.io/doom-level-forge/
 
 **Targets:** Doom (E1–E3), Doom II (MAP01–MAP32), and Ultimate Doom (E1–E4). Freedoom
 Phase 1 / Phase 2 work as drop-in IWADs.
 
 ## Using it
 
-Open the page, pick a **target game**, **seed**, **theme**, **size**, **monster level** and
-whether keycard locks are on. The preview redraws live; **Download .WAD** builds the nodes
-with ZDBSP (WebAssembly) and saves the finished PWAD.
+Open the page, pick a **target game**, **map slot** (Auto or an explicit `E#M#`/`MAP##`),
+**seed**, **theme**, **size**, **monster level** and whether keycard locks are on. The
+preview redraws live; **Download .WAD** builds the nodes with ZDBSP (WebAssembly) and saves
+the finished PWAD.
 
 Load the download in any limit-removing Doom port with the matching IWAD, on the slot the
 page tells you it replaces:
@@ -35,12 +41,19 @@ PrBoom+, GZDoom, and friends).
 
 ## What it generates
 
-- **Layout** — grid-placed rectangular rooms joined by 1-cell corridors (spanning tree plus
-  loop edges); every sector gets its own floor/ceiling heights, flats, lights and wall
-  textures from the chosen theme.
+- **Layout** — grid-placed rooms joined by 2-cell (128-unit) corridors forming a looped graph
+  with no dead ends; 128-wide doors, keycard locks, a hidden-door secret alcove or two (2/3/4
+  by map size), a sky courtyard and pillar-hall landmarks, and deliberately varied light and
+  room sizes.
 - **Themes** — Tech Base, Toxic Refinery, Brick Fortress, Marble Sanctum, Infernal Pit.
-  Theme texture/flat pools are curated per target so Doom 1 / Ultimate Doom never reference
-  Doom II-only assets.
+  Each theme is a set of curated looks (one look per room — wall, floor, ceiling, trim,
+  light) plus one corridor look, validated per target so Doom 1 / Ultimate Doom never
+  reference Doom II-only assets. Toxic and Hell include small sunken nukage/lava pools with
+  Doom-lore damage, rewards and a radiation suit on the safe ring.
+- **Romero's 8 rules** — height-changes track floor textures, trim borders on every opening,
+  grid-aligned textures with engine-correct pegging, light/size contrast, full
+  see-it-reach-it connectivity, several secrets per level, looped flow, and landmarks.
+  Enforced in the validator and tests.
 - **Progression** — player start, an exit-switch wall in the farthest room, and optional
   keycard locks (1–3 colour-coded doors; each key is guaranteed reachable before its door,
   and the exit stays reachable). Verified by a key-aware flood fill at generation time.
@@ -48,9 +61,9 @@ PrBoom+, GZDoom, and friends).
   scaled to match. Doom 1 / Ultimate Doom use the classic roster; Doom II adds the full
   bestiary and Super Shotgun.
 - **Deterministic** — same parameters produce a byte-identical WAD, including the compiled
-  nodes.
+  nodes; the map slot only changes the name/marker, not the layout.
 - **Preview** — a top-down automap canvas built straight from the generated geometry: rooms,
-  doors, locks, exit and things.
+  corridors, doors, locks, hazard pools, secret areas, landmarks, exit and things.
 
 ## Running locally
 
@@ -68,8 +81,8 @@ index.html            single-page UI
 ui/                   UI logic (app.js), canvas automap renderer (mapview.js), styles.css
 assets/               fonts (OFL, licenses alongside) + favicon
 src/                  generator core (pure ESM, browser + Node 22)
-  generator.js          public API: THEMES, SIZES, MONSTER_LEVELS, GAMES, DEFAULT_PARAMS,
-                        normalizeParams(), generateLevel(), compileWad()
+  generator.js          public API: THEMES, SIZES, MONSTER_LEVELS, GAMES, SLOTS,
+                        DEFAULT_PARAMS, normalizeParams(), generateLevel(), compileWad()
   params.js rng.js      parameters, themes, deterministic RNG
   layout.js             rooms, corridors, doors, locks, progression planning
   geometry.js           sectors, linedefs, sidedefs, textures, heights, lights
@@ -77,7 +90,7 @@ src/                  generator core (pure ESM, browser + Node 22)
   wad.js                binary PWAD serialisation / parsing / validation
   zdbsp.js validate.js  node-builder wrapper, model self-checks
 vendor/zdbsp-wasm/    ZDBSP compiled to WebAssembly (GPL-2.0, see licences below)
-test/                 node --test suite (48 tests)
+test/                 node --test suite (60 tests incl. Romero-rule checks)
 scripts/              texture validator + DSDA-Doom headless verification
 docs/CONTRACT.md      API + LevelModel contract used while building the UI/core
 .github/workflows/    GitHub Pages deploy workflow
@@ -86,25 +99,27 @@ docs/CONTRACT.md      API + LevelModel contract used while building the UI/core
 ## Tests & verification
 
 ```bash
-npm test                       # 48 unit/integration tests, zero dependencies (Node 22)
+npm test                       # 60 unit/integration tests, zero dependencies (Node 22)
 node scripts/check_textures.mjs   # theme names vs. doom.wad / doom2.wad / Freedoom
 node scripts/verify_wad.mjs       # generate + load sample WADs headlessly in DSDA-Doom
 ```
 
 `check_textures.mjs` and `verify_wad.mjs` expect IWAD paths and a DSDA-Doom binary at the
 top of the scripts; they skip with a notice when those files are absent. The verification
-suite covers 36 WADs (12 per target game, across all themes, sizes, monster levels and lock
-toggles) and loads each in two IWADs with DSDA-Doom 0.30.2 — Doom II WADs in `doom2.wad`
-and `freedoom2.wad`, Doom/Ultimate Doom WADs in `doom.wad` and `freedoom1.wad` — 72/72
-timedemo passes. (The `doom.wad` available during development was Ultimate Doom; Doom 1
-maps are restricted to long-standing classic texture names and E1–E3 slots.)
+suite covers 42 WADs across all three target games (all themes, sizes, monster levels, lock
+toggles, plus explicit-slot cases) and loads each in two IWADs with DSDA-Doom 0.30.2 — Doom
+II WADs in `doom2.wad` and `freedoom2.wad`, Doom/Ultimate Doom WADs in `doom.wad` and
+`freedoom1.wad` — 84/84 timedemo passes. (The `doom.wad` available during development was
+Ultimate Doom; Doom 1 maps are restricted to long-standing classic texture names and E1–E3
+slots.)
 
 ## GitHub Pages
 
+Live at **https://mikecase.github.io/doom-level-forge/** (repo `MikeCase/doom-level-forge`).
 The repo includes `.github/workflows/pages.yml` (test job, then deploy the repo root as a
-static Pages artifact). In the repository settings, set **Pages → Build and deployment →
-Source: GitHub Actions**; pushes to `main` then publish the site. All paths are relative, so
-it works under `https://<user>.github.io/<repo>/`.
+static Pages artifact); **Pages → Build and deployment → Source: GitHub Actions** is enabled.
+Pushes to `main` publish automatically. All paths are relative, so it also works under any
+other `https://<user>.github.io/<repo>/` prefix.
 
 ## Licences & credits
 
