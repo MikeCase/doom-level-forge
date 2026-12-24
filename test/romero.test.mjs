@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateLevel, GAMES, THEMES, SLOTS } from '../src/generator.js';
+import { generateLevel, GAMES, THEMES, SLOTS, getTextureCatalog } from '../src/generator.js';
 import {
   getThemeDef,
   isLiquidFlat,
@@ -169,13 +169,24 @@ function checkRomero(m, game, size) {
       const v2c = axisH ? b.x : b.y;
       const fsd = m.sidedefs[ld.front];
       const bsd = m.sidedefs[ld.back];
-      if (ld.kind === 'door' || ld.kind === 'locked' || ld.kind === 'secret-door') {
-        assert.ok((v1c + fsd.xoff) % 128 === 0, `door face/border 128 alignment on ld ${ld.v1}->${ld.v2}`);
-        assert.ok(fsd.xoff === 0 || fsd.xoff === 64);
-        assert.equal(bsd.xoff, 0);
+      const catalog = getTextureCatalog(game);
+      const byName = new Map(catalog.textures.map((t) => [t.name, t]));
+      for (const [sideLabel, sd, coord] of [
+        ['front', fsd, v1c],
+        ['back', bsd, v2c],
+      ]) {
+        const primary = [sd.middle, sd.upper, sd.lower].find((n) => n && n !== '-');
+        if (!primary) {
+          assert.equal(sd.xoff, 0, `linedef ${ld.v1}->${ld.v2} ${sideLabel} xoff without texture`);
+          continue;
+        }
+        const w = byName.get(primary).w;
+        const grid = w >= 64 && w % 64 === 0 ? w : 64;
+        assert.ok(
+          (coord + sd.xoff) % grid === 0,
+          `linedef ${ld.v1}->${ld.v2} ${sideLabel} ${primary} (w=${w}) not ${grid}-grid aligned`
+        );
       }
-      assert.ok((v1c + fsd.xoff) % 64 === 0);
-      assert.ok((v2c + bsd.xoff) % 64 === 0);
     }
     // Door faces, step lowers, upper trims and portals never use peg bits.
     if (ld.back !== -1) {

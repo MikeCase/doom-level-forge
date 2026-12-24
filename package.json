@@ -8,6 +8,7 @@
   "scripts": {
     "test": "node --test",
     "verify": "node scripts/verify_wad.mjs",
-    "check:textures": "node scripts/check_textures.mjs"
+    "check:textures": "node scripts/check_textures.mjs",
+    "build:catalog": "node scripts/build_texture_catalog.mjs"
   }
 }

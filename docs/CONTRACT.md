@@ -293,6 +293,52 @@ Anything the UI needs must be in the model above; the UI does not read internals
 - **Game slot**: `filename` = `<game>-<mapname lowercased>-<seed>.wad`; `mapName` and
   `game` appear in `LevelModel`.
 
+## Texture catalog (runtime texture data)
+
+Goal: the generator knows which textures and flats each target game actually has, with
+dimensions and categories, without needing IWAD files at runtime.
+
+- `scripts/build_texture_catalog.mjs` parses the stock IWADs (`doom.wad`, `doom2.wad`):
+  TEXTURE1/TEXTURE2 definitions (name + width + height) and the flat ranges
+  (F_START/F_END etc.) and writes:
+  - `src/texture-catalog.js` (generated, checked in; browser + Node ESM, no Node built-ins)
+  - `docs/TEXTURES.md` (generated human-readable lists: counts, walls, doors, switches,
+    sky/special textures, floor flats, liquid flats with hazard, Doom II additions)
+  - `npm run build:catalog` runs it; paths may be overridden by env vars; exits with a
+    clear message if IWADs are missing.
+- `src/texture-catalog.js` exports:
+  ```js
+  export const TEXTURE_CATALOG = {
+    doom1: { label, iwad, textures: [...], flats: [...] },   // Doom / Ultimate Doom (doom.wad)
+    doom2: { label, iwad, textures: [...], flats: [...] },   // Doom II (doom2.wad)
+  };
+  // textures[]: { name, w, h, category }
+  //   category: "wall" | "door" | "door-trim" | "switch" | "sky" | "special"
+  // flats[]: { name, category, liquid?, hazardSpecial? }
+  //   category: "floor" | "liquid" | "sky"; liquid: "nukage"|"slime"|"lava"|"blood"|"water";
+  //   hazardSpecial: 7 (nukage/slime), 5 (lava), null/absent (blood/water)
+  export function getTextureCatalog(game) // doom1|ultimate -> doom1 entry; doom2 -> doom2
+  export function texturesFor(game, category?) // array of texture names
+  export function flatsFor(game, category?)   // array of flat names
+  ```
+  Categories are curated by the build script (explicit door / door-trim / special lists,
+  SW1/SW2 switches, SKY* skies, everything else wall; flats: NUKAGE/SLIME/LAVA/BLOOD/FWATER
+  liquids with hazardSpecial 7/7/5/null/null, F_SKY1 sky, rest floor) and covered by tests
+  so no door/sky/garbage texture leaks into `wall`, no non-door leaks into `door`, etc.
+- Generator usage: `src/generator.js` also exports `TEXTURE_CATALOG`, `getTextureCatalog`,
+  `texturesFor`, `flatsFor`. Runtime validation (`validate.js`) asserts every emitted
+  texture/flat exists in the target game's catalog with a compatible role (walls/trims are
+  wall textures; door faces are `door`; lock faces are `door`; exit switch is a `switch`
+  texture; liquid flats carry the matching `hazardSpecial`). Sidedef `xoff` alignment uses
+  the actual catalog texture width (keep the previous outcome for 128-wide door faces; tests
+  validate against widths from the catalog). Theme look construction/validation uses the
+  catalog as the source of truth for which game may use which names (tests must prove all
+  theme names per game exist in the catalog and in the target IWADs).
+- Tests: catalog completeness vs local IWADs when present (every TEXTURE1/2 entry incl.
+  dimensions; every flat; counts), categories, Doom II-only differences, generator
+  runtime catalog checks on the level matrix, alignment offsets computed from widths.
+  `scripts/verify_wad.mjs` / IWAD validation keep working unchanged.
+
 ## Verification available locally
 
 - IWADs: `/home/splaq/Documents/doomlevels/doom2.wad`,

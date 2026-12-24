@@ -8,9 +8,9 @@ import {
   isValidMapName,
   pickMapName,
   getThemeDef,
-  isLiquidFlat,
-  hazardSpecialForFlat,
 } from './params.js';
+import { getTextureCatalog } from './texture-catalog.js';
+import { alignmentGrid, primaryTexture } from './alignment.js';
 
 const I16_MIN = -32768;
 const I16_MAX = 32767;
@@ -28,6 +28,16 @@ export function checkModel(model) {
   };
   if (!model || typeof model !== 'object') return ['model missing'];
   const { grid, vertices, linedefs, sidedefs, sectors, things, rooms, progression, bounds } = model;
+
+  // Runtime texture/flat catalog for the target game.
+  const gameId = GAMES.some((g) => g.id === model.params?.game) ? model.params.game : 'doom2';
+  const catalog = getTextureCatalog(gameId);
+  const textureByName = new Map(catalog.textures.map((t) => [t.name, t]));
+  const flatByName = new Map(catalog.flats.map((f) => [f.name, f]));
+  const isDamagingFlat = (name) => {
+    const f = flatByName.get(name);
+    return !!(f && f.hazardSpecial !== null && f.hazardSpecial !== undefined);
+  };
 
   // --- game + map slot
   const gameDef = GAMES.find((g) => g.id === model.params?.game);
@@ -116,11 +126,19 @@ export function checkModel(model) {
 
     // Specials: 0, 5, 7 (pool liquids), 9 (secret) only.
     if (![0, 5, 7, 9].includes(s.special)) err(`sector ${i} unknown special ${s.special}`);
-    const liquid = isLiquidFlat(s.floorFlat);
+    const floorFlat = flatByName.get(s.floorFlat);
+    const ceilingFlat = flatByName.get(s.ceilingFlat);
+    if (!floorFlat) err(`sector ${i} floor flat ${s.floorFlat} missing from ${gameId} catalog`);
+    if (!ceilingFlat) err(`sector ${i} ceiling flat ${s.ceilingFlat} missing from ${gameId} catalog`);
+    const liquid = isDamagingFlat(s.floorFlat);
     if (s.kind === 'pool') {
-      if (!liquid) err(`pool sector ${i} floor ${s.floorFlat} is not liquid`);
-      if (s.special !== hazardSpecialForFlat(s.floorFlat) || ![5, 7].includes(s.special)) {
-        err(`pool sector ${i} liquid ${s.floorFlat} needs matching special 5/7, got ${s.special}`);
+      if (!floorFlat || floorFlat.category !== 'liquid' || floorFlat.hazardSpecial === null || floorFlat.hazardSpecial === undefined) {
+        err(`pool sector ${i} floor ${s.floorFlat} is not a catalog hazard liquid`);
+      } else if (s.special !== floorFlat.hazardSpecial || ![5, 7].includes(s.special)) {
+        err(
+          `pool sector ${i} liquid ${s.floorFlat} (${floorFlat.liquid}) needs catalog hazardSpecial ` +
+            `${floorFlat.hazardSpecial}, got special ${s.special}`
+        );
       }
     } else if (s.kind === 'secret') {
       if (s.special !== SECRET_SPECIAL) err(`secret sector ${i} special ${s.special} != 9`);
@@ -213,7 +231,8 @@ export function checkModel(model) {
     }
   }
 
-  // Rule 3: sidedef offsets (xoff/yoff) and 128-grid door alignment.
+  // Rule 3: sidedef offsets (xoff/yoff), catalog texture/role checks and
+  // texture-width alignment (128-wide faces on 128-grid, 64/irregular on 64).
   sidedefs.forEach((sd, i) => {
     if (!Number.isInteger(sd.xoff) || !Number.isInteger(sd.yoff)) {
       err(`sidedef ${i} xoff/yoff not integers`);
@@ -226,27 +245,78 @@ export function checkModel(model) {
       else if (sd[k].length > 8) err(`sidedef ${i} ${k} name too long`);
     }
   });
+
+  // Every emitted texture must exist in the target game's catalog with a role
+  // compatible with how the sidedef is used.
   linedefs.forEach((ld, i) => {
-    if (ld.back === -1) return;
+    const sides = [{ label: 'front', sd: sidedefs[ld.front], isBack: false }];
+    if (ld.back !== -1) sides.push({ label: 'back', sd: sidedefs[ld.back], isBack: true });
+    for (const { label, sd, isBack } of sides) {
+      if (!sd) continue;
+      const sideSector = sectors[sd.sector];
+      for (const slot of ['upper', 'lower', 'middle']) {
+        const name = sd[slot];
+        if (!name || name === '-') continue;
+        const tex = textureByName.get(name);
+        if (!tex) {
+          err(`linedef ${i} ${label} ${slot} texture ${name} missing from ${gameId} catalog`);
+          continue;
+        }
+        let allowed;
+        if (ld.back === -1) {
+          if (slot !== 'middle') allowed = [];
+          else if (ld.kind === 'exit' || ld.special === 11) allowed = ['switch'];
+          else if (sideSector && sideSector.kind === 'door') allowed = ['door-trim'];
+          else allowed = ['wall'];
+        } else if (ld.kind === 'door' || ld.kind === 'locked') {
+          allowed = slot === 'upper' && !isBack ? ['door'] : [];
+        } else if (ld.kind === 'secret-door') {
+          allowed = slot === 'upper' && !isBack ? ['wall'] : [];
+        } else if (ld.kind === 'portal') {
+          allowed = slot === 'middle' ? [] : ['wall'];
+        } else {
+          allowed = slot === 'middle' ? [] : ['wall'];
+        }
+        if (!allowed.includes(tex.category)) {
+          err(
+            `linedef ${i} ${label} ${slot} texture ${name} is ${tex.category}, expected ${
+              allowed.join('/') || 'none'
+            }`
+          );
+        }
+      }
+    }
+  });
+
+  const checkSideAlignment = (i, sideLabel, sd, startCoord) => {
+    const name = primaryTexture(sd);
+    if (!name) {
+      if (sd.xoff !== 0) err(`linedef ${i} ${sideLabel} xoff ${sd.xoff} != 0 (no texture)`);
+      return;
+    }
+    const tex = textureByName.get(name);
+    if (!tex) return; // missing texture already reported
+    const grid = alignmentGrid(tex.w);
+    if ((startCoord + sd.xoff) % grid !== 0) {
+      err(
+        `linedef ${i} ${sideLabel} texture ${name} (w=${tex.w}) not on ${grid}-grid ` +
+          `(start ${startCoord}, xoff ${sd.xoff})`
+      );
+    }
+  };
+  linedefs.forEach((ld, i) => {
     const a = vertices[ld.v1];
     const b = vertices[ld.v2];
     const axisIsH = a.y === b.y;
     const v1Coord = axisIsH ? a.x : a.y;
     const v2Coord = axisIsH ? b.x : b.y;
     const fsd = sidedefs[ld.front];
-    const bsd = sidedefs[ld.back];
     const isDoorBoundary = ld.kind === 'door' || ld.kind === 'locked' || ld.kind === 'secret-door';
-    if (isDoorBoundary) {
-      if (v1Coord % 64 !== 0) err(`door linedef ${i} not on 64 grid`);
-      if ((v1Coord + fsd.xoff) % 128 !== 0) {
-        err(`door linedef ${i} front texture not aligned to 128 grid (start ${v1Coord}, xoff ${fsd.xoff})`);
-      }
-      if (fsd.xoff !== 0 && fsd.xoff !== 64) err(`door linedef ${i} xoff ${fsd.xoff} not 0/64`);
-      if (bsd.xoff !== 0) err(`door linedef ${i} back xoff ${bsd.xoff} != 0`);
-      if ((v2Coord + bsd.xoff) % 64 !== 0) err(`door linedef ${i} back not 64-grid aligned`);
-    } else {
-      if ((v1Coord + fsd.xoff) % 64 !== 0) err(`linedef ${i} front not 64-grid aligned`);
-      if ((v2Coord + bsd.xoff) % 64 !== 0) err(`linedef ${i} back not 64-grid aligned`);
+    if (isDoorBoundary && v1Coord % 64 !== 0) err(`door linedef ${i} not on 64 grid`);
+    if (fsd) checkSideAlignment(i, 'front', fsd, v1Coord);
+    if (ld.back !== -1) {
+      const bsd = sidedefs[ld.back];
+      if (bsd) checkSideAlignment(i, 'back', bsd, v2Coord);
     }
   });
 
@@ -445,7 +515,7 @@ export function checkModel(model) {
     const lm = r.landmark;
     if (![null, 'courtyard', 'pillars', 'pool'].includes(lm)) err(`room ${r.id} bad landmark ${lm}`);
     if (lm !== null) landmarkCount++;
-    if (isLiquidFlat(sec.floorFlat) || sec.special !== 0) {
+    if (isDamagingFlat(sec.floorFlat) || sec.special !== 0) {
       err(`room ${r.id} floor sector must be safe (special ${sec.special})`);
     }
     // Room rectangle cells: room sector, its pool cells, or pillar void (-1).
@@ -715,7 +785,7 @@ export function checkModel(model) {
       }
       if (roomPool.has(room.id)) err(`${label} room ${room.id} has a pool`);
       const sec = sectors[room.sectorId];
-      if (!sec || isLiquidFlat(sec.floorFlat) || sec.special !== 0) {
+      if (!sec || isDamagingFlat(sec.floorFlat) || sec.special !== 0) {
         err(`${label} room ${room.id} is not safe`);
       }
       for (let y = room.gy; y < room.gy + room.gh; y++) {

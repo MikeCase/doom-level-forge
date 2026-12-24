@@ -21,8 +21,22 @@ import { placeThings } from './things.js';
 import { serializeLevel } from './wad.js';
 import { buildNodes } from './zdbsp.js';
 import { checkModel } from './validate.js';
+import { getTextureCatalog } from './texture-catalog.js';
+import { TEXTURE_CATALOG, texturesFor, flatsFor } from './texture-catalog.js';
 
-export { THEMES, SIZES, MONSTER_LEVELS, GAMES, SLOTS, DEFAULT_PARAMS, normalizeParams };
+export {
+  THEMES,
+  SIZES,
+  MONSTER_LEVELS,
+  GAMES,
+  SLOTS,
+  DEFAULT_PARAMS,
+  normalizeParams,
+  TEXTURE_CATALOG,
+  getTextureCatalog,
+  texturesFor,
+  flatsFor,
+};
 
 function deriveSeed(p) {
   return hashString(
@@ -33,6 +47,7 @@ function deriveSeed(p) {
 function buildModel(p) {
   const themeDef = getThemeDef(p.theme, p.game);
   const gameDef = getGameDef(p.game);
+  const catalog = getTextureCatalog(p.game);
   const sizeDef = SIZE_DEFS[p.size] || SIZE_DEFS.medium;
   const rng = createRng(deriveSeed(p));
 
@@ -44,7 +59,7 @@ function buildModel(p) {
     if (!candidate) continue;
     let g = null;
     try {
-      g = buildGeometry(candidate, themeDef, rng);
+      g = buildGeometry(candidate, themeDef, rng, catalog);
     } catch (e) {
       g = null;
     }

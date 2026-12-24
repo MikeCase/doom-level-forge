@@ -2,6 +2,8 @@
 // Winding rule: the FRONT sector is on the RIGHT of v1 -> v2.
 
 import { CELL_SIZE, LOCK_TEXTURES } from './layout.js';
+import { getTextureCatalog } from './texture-catalog.js';
+import { xoffForTextures } from './alignment.js';
 
 export const EXIT_SPECIAL = 11;
 export const DOOR_TRACK_TEXTURE = 'DOORTRAK';
@@ -10,8 +12,9 @@ export const DOOR_TRACK_TEXTURE = 'DOORTRAK';
  * Build vertices / linedefs / sidedefs / sectors from a planned layout.
  * Deterministic for a given layout + rng stream.
  */
-export function buildGeometry(layout, themeDef, rng) {
+export function buildGeometry(layout, themeDef, rng, catalog = getTextureCatalog('doom2')) {
   const corridorWallTexture = themeDef.corridor.wall;
+  const textureWidths = new Map((catalog?.textures || []).map((t) => [t.name, t]));
   void rng; // geometry is fully deterministic from layouts + curated looks
   const { width: W, height: H, cells, sectorDefs, doorBySector, sectorWall, sectorTrim } = layout;
   const pillarCells = layout.pillarCells || new Set();
@@ -100,15 +103,11 @@ export function buildGeometry(layout, themeDef, rng) {
   const linedefs = [];
   const sidedefs = [];
 
-  function addSide(sector, upper, lower, middle, xoff = 0, yoff = 0) {
+  function addSide(sector, upper, lower, middle, startCoord) {
     const idx = sidedefs.length;
-    sidedefs.push({ sector, upper, lower, middle, xoff, yoff });
+    const xoff = xoffForTextures(textureWidths, { upper, lower, middle }, startCoord ?? 0);
+    sidedefs.push({ sector, upper, lower, middle, xoff, yoff: 0 });
     return idx;
-  }
-  // 128-wide door faces / hidden door borders align to a 128-unit world grid.
-  function doorFaceXoff(axis, startCoord) {
-    const mod = ((startCoord % 128) + 128) % 128;
-    return mod === 64 ? 64 : 0;
   }
 
   for (const g of groupList) {
@@ -155,6 +154,8 @@ export function buildGeometry(layout, themeDef, rng) {
       const s = g.s;
       const t = g.t;
       const sdS = sectorDefs[s];
+      const v1Coord = g.axis === 'h' ? ax : ay;
+      const v2Coord = g.axis === 'h' ? bx : by;
       let flags, special, tag, front, back, kind, lock;
       tag = 0;
       if (t < 0) {
@@ -167,10 +168,10 @@ export function buildGeometry(layout, themeDef, rng) {
         lock = null;
         if (sdS.kind === 'door') {
           flags = 1 | 16; // ML_BLOCKING | ML_DONTPEGBOTTOM
-          front = addSide(s, '-', '-', DOOR_TRACK_TEXTURE);
+          front = addSide(s, '-', '-', DOOR_TRACK_TEXTURE, v1Coord);
         } else {
           flags = 1; // ML_BLOCKING, top-pegged to the ceiling (default)
-          front = addSide(s, '-', '-', sectorWall[s]);
+          front = addSide(s, '-', '-', sectorWall[s], v1Coord);
         }
       } else {
         flags = 4; // ML_TWOSIDED (upper/lower default pegging, flush at opening)
@@ -178,22 +179,21 @@ export function buildGeometry(layout, themeDef, rng) {
         if (sdT.kind === 'door') {
           // Open sector s is FRONT (right), door sector t is BACK (left).
           const door = doorBySector.get(t);
-          const faceXoff = doorFaceXoff(g.axis, g.axis === 'h' ? ax : ay);
           if (door.secret) {
             // Disguised hidden door: special 1, corridor wall texture as the
             // front upper border (never a door face), back upper '-'.
             special = 1;
             kind = 'secret-door';
             lock = null;
-            front = addSide(s, corridorWallTexture, '-', '-', faceXoff, 0);
-            back = addSide(t, '-', '-', '-');
+            front = addSide(s, corridorWallTexture, '-', '-', v1Coord);
+            back = addSide(t, '-', '-', '-', v2Coord);
           } else {
             special = door.special;
             kind = door.locked ? 'locked' : 'door';
             lock = door.color || null;
             const face = door.locked ? LOCK_TEXTURES[door.color] || door.faceTex : door.faceTex;
-            front = addSide(s, face, '-', '-', faceXoff, 0);
-            back = addSide(t, '-', '-', '-');
+            front = addSide(s, face, '-', '-', v1Coord);
+            back = addSide(t, '-', '-', '-', v2Coord);
           }
         } else if (sdS.kind === 'door') {
           throw new Error('door boundary emitted with door on front side');
@@ -213,8 +213,8 @@ export function buildGeometry(layout, themeDef, rng) {
           const upper =
             sdS.ceiling !== sdT.ceiling || sdS.ceilingFlat !== sdT.ceilingFlat ? trim : '-';
           const lower = sdS.floor !== sdT.floor || sdS.floorFlat !== sdT.floorFlat ? trim : '-';
-          front = addSide(s, upper, lower, '-');
-          back = addSide(t, upper, lower, '-');
+          front = addSide(s, upper, lower, '-', v1Coord);
+          back = addSide(t, upper, lower, '-', v2Coord);
         }
       }
       linedefs.push({ v1, v2, flags, special, tag, front, back, kind, lock });
@@ -259,7 +259,12 @@ export function buildGeometry(layout, themeDef, rng) {
     const ld = linedefs[exitIdx];
     ld.special = EXIT_SPECIAL;
     ld.kind = 'exit';
-    sidedefs[ld.front].middle = themeDef.exitTex;
+    const sd = sidedefs[ld.front];
+    sd.middle = themeDef.exitTex;
+    // Recompute alignment for the switch texture width (exit overrides wall).
+    const ea0 = vertices[ld.v1];
+    const eb0 = vertices[ld.v2];
+    sd.xoff = xoffForTextures(textureWidths, sd, ea0.y === eb0.y ? ea0.x : ea0.y);
   }
   const ea = vertices[linedefs[exitIdx].v1];
   const eb = vertices[linedefs[exitIdx].v2];
