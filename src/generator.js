@@ -19,6 +19,7 @@ import { planLayout, CELL_SIZE } from './layout.js';
 import { buildGeometry } from './geometry.js';
 import { placeThings } from './things.js';
 import { serializeLevel } from './wad.js';
+import { buildGameConf, attachGameConf, validateCompiledWad } from './wad.js';
 import { buildNodes } from './zdbsp.js';
 import { checkModel } from './validate.js';
 import { getTextureCatalog } from './texture-catalog.js';
@@ -36,6 +37,7 @@ export {
   getTextureCatalog,
   texturesFor,
   flatsFor,
+  buildGameConf,
 };
 
 function deriveSeed(p) {
@@ -124,14 +126,22 @@ export function generateLevel(params) {
 }
 
 /**
- * Generate + compile a finished vanilla PWAD (map marker = mapName) with ZDBSP
- * nodes. Never throws for bad params; rejects only if WASM/node building fails.
+ * Generate + compile a finished vanilla PWAD (GAMECONF entry 0, map marker =
+ * mapName, ZDBSP nodes). Never throws for bad params; rejects only if
+ * WASM/node building or final validation fails.
  */
 export async function compileWad(params) {
   const p = normalizeParams(params);
   const level = generateLevel(p);
   const temp = serializeLevel(level);
-  const { wad, warnings } = await buildNodes(temp, level.mapName, level);
+  const { wad: nodeWad, warnings } = await buildNodes(temp, level.mapName, level);
+  // ZDBSP drops/ignores unknown lumps, so attach GAMECONF after node building
+  // (prepended as directory entry 0, with offsets/directory rebuilt).
+  const wad = attachGameConf(nodeWad, p.game, level.mapName, level.seed);
+  const check = validateCompiledWad(wad, level);
+  if (!check.ok) {
+    throw new Error(`compiled WAD validation failed: ${check.errors.slice(0, 5).join('; ')}`);
+  }
   return {
     wad,
     filename: `${p.game}-${level.mapName.toLowerCase()}-${p.seed}.wad`,

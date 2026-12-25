@@ -212,7 +212,14 @@ async function main() {
     fs.writeFileSync(file, res.wad);
     const check = validateCompiledWad(res.wad, res.level);
     const wad = parseWad(res.wad);
-    const markerOk = wad.lumps[0] && wad.lumps[0].name === mapName;
+    const gcOk = !!(wad.lumps[0] && wad.lumps[0].name === 'GAMECONF');
+    const markerOk = !!(wad.lumps[1] && wad.lumps[1].name === mapName);
+    const lumpsOk = check.ok && gcOk && markerOk;
+    const lumpErrors = [
+      ...check.errors,
+      ...(gcOk ? [] : ['directory entry 0 is not GAMECONF']),
+      ...(markerOk ? [] : [`directory entry 1 is not map marker ${mapName}`]),
+    ];
     const entry = {
       name: c.name,
       file,
@@ -223,13 +230,13 @@ async function main() {
       bytes: res.wad.length,
       compileMs: Math.round(ms * 10) / 10,
       stats: res.level.stats,
-      lumpsOk: check.ok && markerOk,
-      lumpErrors: check.errors,
+      lumpsOk,
+      lumpErrors,
       results: {},
     };
     maps.push(entry);
     if (!entry.lumpsOk) {
-      console.log(`FAIL ${c.name}: lump validation: ${check.errors.join('; ')}`);
+      console.log(`FAIL ${c.name}: lump validation: ${lumpErrors.join('; ')}`);
     } else {
       console.log(
         `built ${c.name} -> ${res.filename} [${mapName}] (${res.wad.length} B, ${Math.round(ms)} ms, rooms ${res.level.stats.rooms}, monsters ${res.level.stats.monsters}, keys ${res.level.stats.keys})`

@@ -36,6 +36,15 @@ dsda-doom -iwad doom.wad -file doom1-e4m2-123456.wad -warp 4 2
 gzdoom -iwad freedoom2.wad -file doom2-map07-123456.wad -warp 7
 ```
 
+### Steam DOOM + DOOM II (2024)
+
+Every generated WAD carries a `GAMECONF` lump (entry 0) so the KEX mod loader picks the right
+base game — `doom2.wad` / `commercial` for Doom II, `doom.wad` / `retail` for Doom (including
+Ultimate Doom). Drop the `.wad` in the mods folder (**Mods → Play → Open Mods Directory**),
+select it under **Mods → Play**, then start the slot it replaces (e.g. `MAP08`) in that game.
+Without `GAMECONF`, KEX falls back to DOOM 1 — older WADs downloaded before this was added
+will boot into Doom.
+
 The generator only writes texture and flat *names* — the pixels come from your own IWAD, so
 only the map geometry, things, and nodes ship in the `.wad`. Maps use the binary Doom format
 (not UDMF), so they load in vanilla-style ports (Chocolate/Crispy Doom, DSDA-Doom, Woof!,
@@ -92,7 +101,7 @@ src/                  generator core (pure ESM, browser + Node 22)
   wad.js                binary PWAD serialisation / parsing / validation
   zdbsp.js validate.js  node-builder wrapper, model self-checks
 vendor/zdbsp-wasm/    ZDBSP compiled to WebAssembly (GPL-2.0, see licences below)
-test/                 node --test suite (67 tests incl. Romero-rule + catalog checks)
+test/                 node --test suite (69 tests incl. Romero-rule + catalog checks)
 scripts/              texture validator + DSDA-Doom headless verification
 docs/CONTRACT.md      API + LevelModel contract used while building the UI/core
 .github/workflows/    GitHub Pages deploy workflow
@@ -101,7 +110,7 @@ docs/CONTRACT.md      API + LevelModel contract used while building the UI/core
 ## Tests & verification
 
 ```bash
-npm test                       # 67 unit/integration tests, zero dependencies (Node 22)
+npm test                       # 69 unit/integration tests, zero dependencies (Node 22)
 node scripts/check_textures.mjs   # theme names vs. doom.wad / doom2.wad / Freedoom
 node scripts/verify_wad.mjs       # generate + load sample WADs headlessly in DSDA-Doom
 ```

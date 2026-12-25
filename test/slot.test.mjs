@@ -165,14 +165,21 @@ test('compileWad with explicit slots: filename, map marker, lumps and unchanged 
     assert.equal(res.filename, `${game}-${slot.toLowerCase()}-24680.wad`);
     const wad = parseWad(res.wad);
     assert.equal(wad.kind, 'PWAD');
-    assert.equal(wad.lumps[0].name, slot, `${game}/${slot}: WAD map marker`);
-    assert.equal(wad.lumps[0].size, 0);
+    assert.equal(wad.lumps.length, 12, `${game}/${slot}: 12 directory entries`);
+    assert.equal(wad.lumps[0].name, 'GAMECONF', `${game}/${slot}: GAMECONF first`);
+    assert.equal(wad.lumps[1].name, slot, `${game}/${slot}: WAD map marker`);
+    assert.equal(wad.lumps[1].size, 0);
     assert.deepEqual(
-      wad.lumps.slice(1).map((l) => l.name),
+      wad.lumps.slice(2).map((l) => l.name),
       ['THINGS', 'LINEDEFS', 'SIDEDEFS', 'VERTEXES', 'SEGS', 'SSECTORS', 'NODES', 'SECTORS', 'REJECT', 'BLOCKMAP']
     );
     const check = validateCompiledWad(res.wad, res.level);
     assert.deepEqual(check.errors, [], `${game}/${slot}: ${check.errors.join('; ')}`);
+    // GAMECONF picks doom.wad/retail for doom1 (including E4 slots), doom2.wad/commercial for doom2.
+    assert.equal(check.gameConf.data.iwad, game === 'doom1' ? 'doom.wad' : 'doom2.wad');
+    assert.equal(check.gameConf.data.mode, game === 'doom1' ? 'retail' : 'commercial');
+    assert.equal(check.gameConf.data.executable, 'limitremoving');
+    assert.ok(check.gameConf.data.title.includes(slot), `${game}/${slot}: title names slot`);
     assert.ok(check.counts.SEGS > 0 && check.counts.NODES > 0);
     assert.equal(res.warnings.length, 0);
     // Deterministic.

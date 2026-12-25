@@ -20,7 +20,7 @@ export async function buildNodes(wadBytes, mapName, level) {
     throw new Error(`ZDBSP failed: ${msg}`);
   }
   const wad = result.data instanceof Uint8Array ? result.data : new Uint8Array(result.data);
-  const check = validateCompiledWad(wad, level);
+  const check = validateCompiledWad(wad, level, { requireGameConf: false });
   const warnings = [];
   if (!check.ok) {
     warnings.push(...check.errors.map((e) => `ZDBSP output: ${e}`));

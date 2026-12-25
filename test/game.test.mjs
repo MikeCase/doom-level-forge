@@ -98,8 +98,9 @@ test('compileWad filename shape and map marker per game', async () => {
     assert.ok(res.level.mapName === pickMapName(s.seed, s.game));
     const { parseWad, validateCompiledWad } = await import('../src/wad.js');
     const wad = parseWad(res.wad);
-    assert.equal(wad.lumps[0].name, res.level.mapName);
-    assert.equal(wad.lumps[0].size, 0);
+    assert.equal(wad.lumps[0].name, 'GAMECONF');
+    assert.equal(wad.lumps[1].name, res.level.mapName);
+    assert.equal(wad.lumps[1].size, 0);
     assert.deepEqual(validateCompiledWad(res.wad, res.level).errors, []);
   }
 });
@@ -125,13 +126,18 @@ test('ZDBSP compiles varied MAP## slots and E#M# slots including episode 4', asy
       assert.equal(res.filename, `${game}-${slot.toLowerCase()}-${seed}.wad`);
       const { parseWad, validateCompiledWad } = await import('../src/wad.js');
       const wad = parseWad(res.wad);
-      assert.equal(wad.lumps[0].name, slot, `${game} ${slot} marker`);
+      assert.equal(wad.lumps.length, 12, `${game} ${slot}: 12 directory entries`);
+      assert.equal(wad.lumps[0].name, 'GAMECONF', `${game} ${slot}: GAMECONF first`);
+      assert.equal(wad.lumps[1].name, slot, `${game} ${slot} marker`);
       assert.deepEqual(
-        wad.lumps.slice(1).map((l) => l.name),
+        wad.lumps.slice(2).map((l) => l.name),
         ['THINGS', 'LINEDEFS', 'SIDEDEFS', 'VERTEXES', 'SEGS', 'SSECTORS', 'NODES', 'SECTORS', 'REJECT', 'BLOCKMAP']
       );
       const check = validateCompiledWad(res.wad, res.level);
       assert.deepEqual(check.errors, [], `${game} ${slot}: ${check.errors.join('; ')}`);
+      assert.equal(check.gameConf.data.iwad, game === 'doom1' ? 'doom.wad' : 'doom2.wad', `${game} ${slot}: gameconf iwad`);
+      assert.equal(check.gameConf.data.mode, game === 'doom1' ? 'retail' : 'commercial', `${game} ${slot}: gameconf mode`);
+      assert.equal(check.gameConf.data.executable, 'limitremoving');
       assert.ok(check.counts.SEGS > 0 && check.counts.NODES > 0);
       compiled++;
     }
