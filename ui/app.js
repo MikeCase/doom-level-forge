@@ -60,12 +60,11 @@ const MAX_SEED = 4294967295;
 
 /* Fallback list, used only if the generator build predates the game selector */
 const FALLBACK_GAMES = [
-  { id: 'doom1', name: 'Doom', iwad: 'doom.wad', blurb: 'Doom 1993, episodes 1–3 — any map slot from E1M1 to E3M9.' },
+  { id: 'doom1', name: 'Doom', iwad: 'doom.wad', blurb: 'Doom / Ultimate Doom — Episodes 1–4 (E1M1–E4M9), classic bestiary.' },
   { id: 'doom2', name: 'Doom II', iwad: 'doom2.wad', blurb: 'Doom II and Freedoom Phase 2 — any map slot from MAP01 to MAP32.' },
-  { id: 'ultimate', name: 'Ultimate Doom', iwad: 'doom.wad', blurb: 'Ultimate Doom, episodes 1–4 — any map slot from E1M1 to E4M9.' },
 ];
 /* Short support text shown under each target option */
-const GAME_HINTS = { doom2: 'MAP01–32', doom1: 'E1–E3', ultimate: 'E1–E4' };
+const GAME_HINTS = { doom2: 'MAP01–32', doom1: 'E1–E4' };
 
 /* Canonical map slots per game — used if the generator build lacks the SLOTS export */
 const epsSlots = (episodes) => {
@@ -74,9 +73,8 @@ const epsSlots = (episodes) => {
   return out;
 };
 const FALLBACK_SLOTS = {
-  doom1: epsSlots(3),
+  doom1: epsSlots(4),
   doom2: Array.from({ length: 32 }, (_, i) => `MAP${String(i + 1).padStart(2, '0')}`),
-  ultimate: epsSlots(4),
 };
 
 /* `-warp` arguments for a slot: MAP07 → "07", E2M4 → "2 4" */
@@ -231,9 +229,17 @@ function start(g) {
     frag.append(auto);
     const episodic = list.some((sl) => /^E\dM\d$/i.test(sl));
     if (episodic) {
+      // Sort by episode then map so the picker always groups Episodes 1..N in order
+      const ordered = [...list].sort((a, b) => {
+        const ma = /^E(\d)M(\d)$/i.exec(a);
+        const mb = /^E(\d)M(\d)$/i.exec(b);
+        const ea = ma ? Number(ma[1]) : 0;
+        const eb = mb ? Number(mb[1]) : 0;
+        return ea - eb || (ma ? Number(ma[2]) : 0) - (mb ? Number(mb[2]) : 0);
+      });
       let group = null;
       let episode = -1;
-      for (const sl of list) {
+      for (const sl of ordered) {
         const m = /^E(\d)M(\d)$/i.exec(sl);
         const ep = m ? Number(m[1]) : 0;
         if (!group || ep !== episode) {
@@ -357,7 +363,11 @@ function start(g) {
     try {
       const q = new URLSearchParams(window.location.search);
       if (q.has('seed')) out.seed = q.get('seed');
-      if (q.has('game')) out.game = q.get('game');
+      if (q.has('game')) {
+        // Legacy links: "ultimate" is now folded into the single Doom target
+        const game = (q.get('game') || '').trim().toLowerCase();
+        out.game = game === 'ultimate' ? 'doom1' : game;
+      }
       if (q.has('slot')) out.slot = q.get('slot');
       if (q.has('theme')) out.theme = q.get('theme');
       if (q.has('size')) out.size = q.get('size');

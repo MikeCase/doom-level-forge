@@ -294,7 +294,7 @@ function emitCatalogJs(catalog) {
   }
   lines.push('};');
   lines.push('');
-  lines.push('const GAME_ENTRY = { doom1: "doom1", ultimate: "doom1", doom2: "doom2" };');
+  lines.push('const GAME_ENTRY = { doom1: "doom1", doom2: "doom2" };');
   lines.push('');
   lines.push('export function getTextureCatalog(game) {');
   lines.push('  return TEXTURE_CATALOG[GAME_ENTRY[game] || "doom2"];');

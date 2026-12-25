@@ -25,16 +25,20 @@ test('public option lists match the contract ids', () => {
   assert.deepEqual(MONSTER_LEVELS.map((m) => m.id), ['off', 'low', 'medium', 'high']);
   assert.deepEqual(
     GAMES.map((g) => g.id),
-    ['doom1', 'doom2', 'ultimate']
+    ['doom1', 'doom2']
   );
   assert.deepEqual(
     GAMES.map((g) => g.name),
-    ['Doom', 'Doom II', 'Ultimate Doom']
+    ['Doom', 'Doom II']
   );
   assert.deepEqual(
     GAMES.map((g) => g.iwad),
-    ['doom.wad', 'doom2.wad', 'doom.wad']
+    ['doom.wad', 'doom2.wad']
   );
+  // Ultimate Doom is folded into doom1, not exported as its own target.
+  assert.ok(!GAMES.some((g) => g.id === 'ultimate'));
+  assert.match(GAMES[0].blurb, /Doom \/ Ultimate Doom/);
+  assert.match(GAMES[0].blurb, /E1M1–E4M9/);
   for (const g of GAMES) {
     assert.equal(typeof g.id, 'string');
     assert.equal(typeof g.name, 'string');
@@ -53,7 +57,7 @@ test('normalizeParams fills defaults for bad input', () => {
     const p = normalizeParams(input);
     assert.equal(typeof p.seed, 'number');
     assert.ok(p.seed >= 0 && p.seed <= 4294967295);
-    assert.ok(['doom2', 'doom1', 'ultimate'].includes(p.game));
+    assert.ok(['doom2', 'doom1'].includes(p.game));
     assert.ok(['tech', 'toxic', 'brick', 'marble', 'hell'].includes(p.theme));
     assert.ok(['small', 'medium', 'large'].includes(p.size));
     assert.ok(['off', 'low', 'medium', 'high'].includes(p.monsters));
@@ -83,7 +87,9 @@ test('seed normalization: numeric strings, clamping, hashing', () => {
 
 test('enum and boolean coercion', () => {
   assert.equal(normalizeParams({ game: 'DOOM1' }).game, 'doom1');
-  assert.equal(normalizeParams({ game: 'ultimate' }).game, 'ultimate');
+  // 'ultimate' was dropped as a target; it normalizes to the doom2 default.
+  assert.equal(normalizeParams({ game: 'ultimate' }).game, DEFAULT_PARAMS.game);
+  assert.equal(normalizeParams({ game: 'ultimate' }).game, 'doom2');
   assert.equal(normalizeParams({ game: 'doom64' }).game, DEFAULT_PARAMS.game);
   assert.equal(normalizeParams({ game: 'doom' }).game, DEFAULT_PARAMS.game);
   assert.equal(normalizeParams({ game: 'freedoom' }).game, DEFAULT_PARAMS.game);

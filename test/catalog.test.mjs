@@ -246,12 +246,13 @@ test('Doom II-only additions are non-empty and classified correctly', () => {
   }
 });
 
-test('catalog helper functions work for all three game ids', () => {
+test('catalog helper functions work for both game ids', () => {
   assert.equal(getTextureCatalog('doom1'), TEXTURE_CATALOG.doom1);
-  assert.equal(getTextureCatalog('ultimate'), TEXTURE_CATALOG.doom1);
   assert.equal(getTextureCatalog('doom2'), TEXTURE_CATALOG.doom2);
+  // Dropped 'ultimate' id is unmapped like any unknown id -> doom2 fallback.
+  assert.equal(getTextureCatalog('ultimate'), TEXTURE_CATALOG.doom2);
   assert.equal(getTextureCatalog('unknown'), TEXTURE_CATALOG.doom2);
-  for (const game of ['doom1', 'doom2', 'ultimate']) {
+  for (const game of ['doom1', 'doom2']) {
     const entry = getTextureCatalog(game);
     assert.ok(texturesFor(game).length === entry.textures.length);
     assert.ok(flatsFor(game).length === entry.flats.length);

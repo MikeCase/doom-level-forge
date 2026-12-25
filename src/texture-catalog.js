@@ -993,7 +993,7 @@ export const TEXTURE_CATALOG = {
   },
 };
 
-const GAME_ENTRY = { doom1: "doom1", ultimate: "doom1", doom2: "doom2" };
+const GAME_ENTRY = { doom1: "doom1", doom2: "doom2" };
 
 export function getTextureCatalog(game) {
   return TEXTURE_CATALOG[GAME_ENTRY[game] || "doom2"];

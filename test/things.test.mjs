@@ -215,8 +215,8 @@ test('items scale with monsters and stats match the model', () => {
 });
 
 
-test('classic targets (doom1/ultimate) never emit Doom II-only things', () => {
-  for (const game of ['doom1', 'ultimate']) {
+test('classic target (doom1) never emits Doom II-only things', () => {
+  for (const game of ['doom1']) {
     for (const theme of THEMES) {
       for (const size of SIZES) {
         for (const monsters of ['off', 'low', 'medium', 'high']) {
@@ -257,8 +257,8 @@ test('doom2 keeps the full roster including SSG, Megasphere and Doom II monsters
   assert.ok(found.length >= 5, `doom2 heavy roster under-represented: ${found.join(',')}`);
 });
 
-test('classic targets keep core weapons/health/armor and scale items', () => {
-  for (const game of ['doom1', 'ultimate']) {
+test('classic target keeps core weapons/health/armor and scales items', () => {
+  for (const game of ['doom1']) {
     for (const monsters of ['off', 'low', 'medium', 'high']) {
       const m = generateLevel({ seed: 2718, game, theme: 'tech', size: 'medium', monsters, keys: true });
       checkThings(m, `${game}/${monsters}`);
@@ -277,7 +277,6 @@ test('classic targets keep core weapons/health/armor and scale items', () => {
 for (const [game, iwadKeys] of [
   ['doom2', ['doom2', 'freedoom2']],
   ['doom1', ['doom', 'freedoom1']],
-  ['ultimate', ['doom', 'freedoom1']],
 ]) {
   for (const key of iwadKeys) {
     const path = IWAD_FILES[key];

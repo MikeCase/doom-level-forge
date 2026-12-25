@@ -15,20 +15,19 @@ const GAME_IDS = GAMES.map((g) => g.id);
 
 test('SLOTS lists valid map slots in canonical order for every game', () => {
   assert.deepEqual(SLOTS, PARAM_SLOTS);
+  assert.deepEqual(Object.keys(SLOTS), ['doom1', 'doom2']);
   assert.deepEqual(Object.keys(SLOTS), GAME_IDS);
-  assert.deepEqual(SLOTS.doom1, [
-    'E1M1', 'E1M2', 'E1M3', 'E1M4', 'E1M5', 'E1M6', 'E1M7', 'E1M8', 'E1M9',
-    'E2M1', 'E2M2', 'E2M3', 'E2M4', 'E2M5', 'E2M6', 'E2M7', 'E2M8', 'E2M9',
-    'E3M1', 'E3M2', 'E3M3', 'E3M4', 'E3M5', 'E3M6', 'E3M7', 'E3M8', 'E3M9',
-  ]);
+  const expectedDoom1 = [];
+  for (let e = 1; e <= 4; e++) for (let m = 1; m <= 9; m++) expectedDoom1.push(`E${e}M${m}`);
+  assert.deepEqual(SLOTS.doom1, expectedDoom1);
+  assert.equal(SLOTS.doom1.length, 36);
+  assert.equal(SLOTS.doom1[0], 'E1M1');
+  assert.equal(SLOTS.doom1[27], 'E4M1');
+  assert.equal(SLOTS.doom1[35], 'E4M9');
   assert.deepEqual(
     SLOTS.doom2,
     Array.from({ length: 32 }, (_, i) => `MAP${String(i + 1).padStart(2, '0')}`)
   );
-  assert.equal(SLOTS.ultimate.length, 36);
-  assert.equal(SLOTS.ultimate[0], 'E1M1');
-  assert.equal(SLOTS.ultimate[27], 'E4M1');
-  assert.equal(SLOTS.ultimate[35], 'E4M9');
   assert.equal(DEFAULT_PARAMS.slot, 'auto');
 });
 
@@ -40,8 +39,8 @@ test('normalizeParams slot: case-insensitive, valid per game, else auto', () => 
   assert.equal(n('doom2', '  map01  '), 'MAP01');
   assert.equal(n('doom1', 'e2m4'), 'E2M4');
   assert.equal(n('doom1', ' E3M9 '), 'E3M9');
-  assert.equal(n('ultimate', 'e4m9'), 'E4M9');
-  assert.equal(n('ultimate', 'E4M1'), 'E4M1');
+  assert.equal(n('doom1', 'e4m9'), 'E4M9');
+  assert.equal(n('doom1', 'E4M1'), 'E4M1');
   // auto / empty / missing
   for (const v of ['auto', 'AUTO', ' Auto ', '', '   ', undefined, null, 42]) {
     assert.equal(n('doom2', v), 'auto', `slot ${JSON.stringify(v)}`);
@@ -51,24 +50,25 @@ test('normalizeParams slot: case-insensitive, valid per game, else auto', () => 
   assert.equal(n('doom2', 'E1M1'), 'auto');
   assert.equal(n('doom2', 'MAP33'), 'auto');
   assert.equal(n('doom2', 'MAP00'), 'auto');
-  assert.equal(n('doom1', 'E4M1'), 'auto');
+  assert.equal(n('doom1', 'E5M1'), 'auto');
+  assert.equal(n('doom1', 'E4M10'), 'auto');
   assert.equal(n('doom1', 'MAP01'), 'auto');
   assert.equal(n('doom1', 'E1M10'), 'auto');
-  assert.equal(n('ultimate', 'E5M1'), 'auto');
-  assert.equal(n('ultimate', 'E4M10'), 'auto');
   assert.equal(n('doom2', 'bogus'), 'auto');
   // slot validity is evaluated against the normalized game
   assert.equal(normalizeParams({ game: 'nope', slot: 'E2M4' }).game, 'doom2');
   assert.equal(normalizeParams({ game: 'nope', slot: 'E2M4' }).slot, 'auto');
-  assert.equal(normalizeParams({ game: 'ultimate', slot: 'E4M4' }).slot, 'E4M4');
+  // 'ultimate' normalizes to doom2, so its old E4 slots are invalid -> auto.
+  const dropped = normalizeParams({ game: 'ultimate', slot: 'E4M4' });
+  assert.equal(dropped.game, DEFAULT_PARAMS.game);
+  assert.equal(dropped.slot, 'auto');
   assert.equal(normalizeParams({ slot: 'MAP05' }).slot, 'MAP05');
 });
 
 test('explicit slot is honored per game (extremes + mid slots)', () => {
   const choices = {
-    doom1: ['E1M1', 'E2M4', 'E3M9'],
+    doom1: ['E1M1', 'E2M4', 'E3M9', 'E4M1', 'E4M9'],
     doom2: ['MAP01', 'MAP07', 'MAP32'],
-    ultimate: ['E1M1', 'E2M4', 'E4M1', 'E4M9'],
   };
   for (const game of GAME_IDS) {
     for (const slot of choices[game]) {
@@ -121,7 +121,7 @@ test('slot never affects layout/things RNG: only mapName + params.slot differ', 
     assert.deepEqual(pa, pb);
   }
   // Same check across games with explicit slots.
-  for (const [game, slot] of [['doom1', 'E3M9'], ['ultimate', 'E4M9']]) {
+  for (const [game, slot] of [['doom1', 'E3M9'], ['doom1', 'E4M9']]) {
     const b = { seed: 4321, game, theme: 'toxic', size: 'small', monsters: 'medium', keys: true };
     const a1 = generateLevel({ ...b, slot: 'auto' });
     const a2 = generateLevel({ ...b, slot });
@@ -154,8 +154,8 @@ test('compileWad with explicit slots: filename, map marker, lumps and unchanged 
     ['doom1', 'E3M9'],
     ['doom2', 'MAP01'],
     ['doom2', 'MAP32'],
-    ['ultimate', 'E4M1'],
-    ['ultimate', 'E4M9'],
+    ['doom1', 'E4M1'],
+    ['doom1', 'E4M9'],
   ];
   for (const [game, slot] of cases) {
     const p = { seed: 24680, game, slot, theme: 'marble', size: 'small', monsters: 'low', keys: true };
@@ -181,10 +181,10 @@ test('compileWad with explicit slots: filename, map marker, lumps and unchanged 
   }
   // Geometry is identical across slots: compiled lumps match the auto-slot
   // compile apart from the map marker / filename.
-  const base = { seed: 13579, game: 'ultimate', theme: 'brick', size: 'small', monsters: 'medium', keys: true };
+  const base = { seed: 13579, game: 'doom1', theme: 'brick', size: 'small', monsters: 'medium', keys: true };
   const auto = await compileWad({ ...base, slot: 'auto' });
   const explicit = await compileWad({ ...base, slot: 'E4M9' });
-  assert.match(explicit.filename, /^ultimate-e4m9-13579\.wad$/);
+  assert.match(explicit.filename, /^doom1-e4m9-13579\.wad$/);
   const getLumpBytes = (wadBytes, name) => {
     const w = parseWad(wadBytes);
     const l = w.lumps.find((x) => x.name === name);

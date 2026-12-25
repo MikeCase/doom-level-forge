@@ -34,15 +34,15 @@ Import it as `../vendor/zdbsp-wasm/index.mjs` (it locates `zdbsp.wasm` via `impo
 export const THEMES = [{ id, name, blurb }, ...];      // ids: tech, toxic, brick, marble, hell
 export const SIZES = [{ id, name }, ...];              // ids: small, medium, large
 export const MONSTER_LEVELS = [{ id, name }, ...];     // ids: off, low, medium, high
-export const GAMES = [{ id, name, iwad, blurb }, ...]; // ids in release order: doom1, doom2, ultimate (default doom2)
-export const SLOTS = { doom1: [...], doom2: [...], ultimate: [...] }; // valid map slots per game
+export const GAMES = [{ id, name, iwad, blurb }, ...]; // ids in release order: doom1 (Doom / Ultimate Doom), doom2 (default doom2)
+export const SLOTS = { doom1: [...], doom2: [...] }; // valid map slots per game
 export const DEFAULT_PARAMS = { seed, game, slot, theme, size, monsters, keys }; // slot: "auto" default
 
 export function normalizeParams(input) -> { seed, game, slot, theme, size, monsters, keys }
 export function generateLevel(params) -> LevelModel           // synchronous, pure, no DOM
 export async function compileWad(params) -> {
   wad: Uint8Array,          // final PWAD with ZDBSP-built nodes, ready to download
-  filename: string,         // e.g. "doom2-map07-123456.wad", "ultimate-e4m2-123456.wad", "doom1-e2m4-123456.wad"
+  filename: string,         // e.g. "doom2-map07-123456.wad", "doom1-e4m2-123456.wad"
   level: LevelModel,        // === generateLevel(normalizeParams(params))
   warnings: string[],
 }
@@ -51,9 +51,8 @@ export async function compileWad(params) -> {
 - `seed`: integer 0..4294967295 (accept numeric strings in `normalizeParams`, coerce/hash).
 - `game`: target IWAD / game:
   - `doom2` — Doom II (and Freedoom Phase 2): map slots `MAP01`–`MAP32`, full Doom II bestiary/items.
-  - `doom1` — Doom (1993), Episodes 1–3: map slots `E1M1`–`E3M9`, classic bestiary/items (no Doom II-only things).
-  - `ultimate` — Ultimate Doom, Episodes 1–4: map slots `E1M1`–`E4M9`, classic bestiary/items (no Doom II-only things).
-  `mapName` is the game's map slot (`MAP01`–`MAP32`, `E1M1`–`E3M9`, `E1M1`–`E4M9`).
+  - `doom1` — Doom / Ultimate Doom (Episodes 1–4): map slots `E1M1`–`E4M9`, classic bestiary/items (no Doom II-only things). Doom and Ultimate Doom share the same texture/flat catalog (Ultimate Doom only adds E4 maps, `SKY4` and UI/demo lumps), so there is one Doom target; E1–E3 slots work with any Doom IWAD, E4 slots require the Ultimate Doom IWAD.
+  `mapName` is the game's map slot (`MAP01`–`MAP32` for `doom2`, `E1M1`–`E4M9` for `doom1`).
   `slot` param: `"auto"` (default) → chosen deterministically from the seed within the
   game's slots; or an explicit valid map name for that game (e.g. `"MAP07"`, `"E2M4"`) →
   `mapName` is exactly that slot. `normalizeParams`: case-insensitive; `"auto"`/empty →
@@ -124,15 +123,14 @@ Anything the UI needs must be in the model above; the UI does not read internals
 ## Level generation requirements (core)
 
 - **Target**: vanilla-binary Doom PWAD via ZDBSP, limit-removing safe, loads in
-  DSDA-Doom 0.30.2, GZDoom, Crispy/Woof/PrBoom+. Three selectable game targets:
+  DSDA-Doom 0.30.2, GZDoom, Crispy/Woof/PrBoom+. Two selectable game targets:
   - `doom2` (Doom II / Freedoom Phase 2): `MAP01`–`MAP32`; full Doom II things.
-  - `doom1` (Doom 1–3 episodes / Freedoom Phase 1): `E1M1`–`E3M9`; classic things only.
-  - `ultimate` (Ultimate Doom Episodes 1–4 / Freedoom Phase 1): `E1M1`–`E4M9`; classic
-    things only.
+  - `doom1` (Doom / Ultimate Doom, Episodes 1–4 / Freedoom Phase 1): `E1M1`–`E4M9`;
+    classic things only.
   All textures/flats used must exist in the matching IWAD(s): `doom2` → `doom2.wad` and
-  `freedoom2.wad`; `doom1`/`ultimate` → `doom.wad` and `freedoom1.wad`. Theme texture/flat
+  `freedoom2.wad`; `doom1` → `doom.wad` and `freedoom1.wad`. Theme texture/flat
   pools must be filtered/curated per target so every game gets complete valid sets.
-  `doom1`/`ultimate` must never emit Doom II-only things (SSG 82, Megasphere 83, Arch-vile
+  `doom1` must never emit Doom II-only things (SSG 82, Megasphere 83, Arch-vile
   64, Chaingunner 65, Revenant 66, Mancubus 67, Arachnotron 68, Hell Knight 69, Pain
   Elemental 71; no other Doom II-exclusive thing ids). All placed thing ids must exist in
   the target IWAD's maps as well.
@@ -165,7 +163,7 @@ Anything the UI needs must be in the model above; the UI does not read internals
   texture per wall segment); floor/ceiling flats and light come from the look too. Two-sided
   portal upper/lower textures use the adjoining look's trim deterministically and identically
   on both sidedefs (no per-line random pick). Door faces, lock faces, exit switch and
-  `DOORTRAK` stay theme-wide. Classic (`doom1`/`ultimate`) overrides keep the same look
+  `DOORTRAK` stay theme-wide. Classic (`doom1`) overrides keep the same look
   concepts using classic-valid texture/flat names.
 - **Hazards (Doom lore) — sunken pools, never whole rooms**: no room, corridor, door or exit
   is a liquid floor. At most one room look per theme (toxic: nukage, hell: lava) carries a
@@ -317,7 +315,7 @@ dimensions and categories, without needing IWAD files at runtime.
   // flats[]: { name, category, liquid?, hazardSpecial? }
   //   category: "floor" | "liquid" | "sky"; liquid: "nukage"|"slime"|"lava"|"blood"|"water";
   //   hazardSpecial: 7 (nukage/slime), 5 (lava), null/absent (blood/water)
-  export function getTextureCatalog(game) // doom1|ultimate -> doom1 entry; doom2 -> doom2
+  export function getTextureCatalog(game) // doom1 -> doom1 entry; doom2 -> doom2
   export function texturesFor(game, category?) // array of texture names
   export function flatsFor(game, category?)   // array of flat names
   ```
@@ -354,7 +352,7 @@ dimensions and categories, without needing IWAD files at runtime.
 - `scripts/` should hold: texture-name validator (parses `TEXTURE1`/`TEXTURE2` + flat ranges
   from all four IWADs, checks themes per game target) and `scripts/verify_wad.mjs` (runs
   DSDA headless on sample seeds × all 5 themes × all 3 games, validating `doom2` WADs in
-  `doom2.wad` + `freedoom2.wad`, and `doom1`/`ultimate` WADs in `doom.wad` +
+  `doom2.wad` + `freedoom2.wad`, and `doom1` WADs in `doom.wad` +
   `freedoom1.wad`). These scripts may exit 0 with a skip notice when local IWAD paths are
   absent.
 

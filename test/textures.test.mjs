@@ -84,10 +84,8 @@ test('generated levels only emit textures/flats valid for their target game', { 
   }
 });
 
-test('doom1/ultimate theme pools contain classic-safe replacements', () => {
+test('doom1 theme pools contain classic-safe replacements', () => {
   const d1 = themeNames('doom1');
-  const ult = themeNames('ultimate');
-  assert.deepEqual(d1, ult);
   // Doom II-only names must not appear in classic pools.
   const doom2Only = [
     'PIPEWAL1', 'PIPEWAL2', 'METAL2', 'BRICK1', 'BRICK7', 'BRICK10', 'BRICK11', 'BRICK12', 'BRICK8',
@@ -95,7 +93,6 @@ test('doom1/ultimate theme pools contain classic-safe replacements', () => {
   ];
   for (const n of doom2Only) {
     assert.ok(!d1.textures.includes(n), `classic pools still use ${n}`);
-    assert.ok(!ult.textures.includes(n), `ultimate pools still use ${n}`);
   }
   for (const n of ['SLIME01', 'SLIME03', 'RROCK05', 'RROCK09', 'RROCK19']) {
     assert.ok(!d1.flats.includes(n), `classic flats still use ${n}`);

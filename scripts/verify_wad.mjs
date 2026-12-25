@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Generate sample WADs across all three game targets (doom2, doom1, ultimate),
+// Generate sample WADs across both game targets (doom2, doom1),
 // all 5 themes, sizes, monster levels and key toggles, then validate each one in
 // DSDA-Doom 0.30.2 headless against its matching IWAD pairs:
 //   doom2             -> doom2.wad + freedoom2.wad
-//   doom1 / ultimate  -> doom.wad  + freedoom1.wad
+//   doom1             -> doom.wad  + freedoom1.wad
 // Each timedemo is played on the WAD's generated map slot: the probe demo's
 // header (episode/map bytes) is patched to the target slot, because vanilla
 // demo playback loads the map from the demo header, not from -warp. A
@@ -21,8 +21,8 @@ const APP_RUN = '/tmp/doom-tools/squashfs-root/AppRun';
 const IWADS = [
   { id: 'doom2', path: '/home/splaq/Documents/doomlevels/doom2.wad', games: ['doom2'] },
   { id: 'freedoom2', path: '/tmp/doom-tools/freedoom-0.13.0/freedoom2.wad', games: ['doom2'] },
-  { id: 'doom', path: '/home/splaq/Documents/doomlevels/doom.wad', games: ['doom1', 'ultimate'] },
-  { id: 'freedoom1', path: '/tmp/doom-tools/freedoom-0.13.0/freedoom1.wad', games: ['doom1', 'ultimate'] },
+  { id: 'doom', path: '/home/splaq/Documents/doomlevels/doom.wad', games: ['doom1'] },
+  { id: 'freedoom1', path: '/tmp/doom-tools/freedoom-0.13.0/freedoom1.wad', games: ['doom1'] },
 ];
 const OUT_DIR = '/tmp/doom-map-gen-out';
 
@@ -44,9 +44,8 @@ function buildCases() {
   const cases = [];
   let idx = 0;
   const explicitSlots = {
-    doom1: ['E2M4', 'E3M9'],
+    doom1: ['E2M4', 'E3M9', 'E4M1', 'E4M9'],
     doom2: ['MAP07', 'MAP32'],
-    ultimate: ['E4M1', 'E4M9'],
   };
   for (const game of GAMES.map((g) => g.id)) {
     // 12 auto-slot cases per game: covers all themes, all sizes, all monster

@@ -10,8 +10,10 @@ no tracking.
 
 **Live site:** https://mikecase.github.io/doom-level-forge/
 
-**Targets:** Doom (E1–E3), Doom II (MAP01–MAP32), and Ultimate Doom (E1–E4). Freedoom
-Phase 1 / Phase 2 work as drop-in IWADs.
+**Targets:** Doom / Ultimate Doom (E1–E4) and Doom II (MAP01–MAP32). Freedoom Phase 1 /
+Phase 2 work as drop-in IWADs. (Doom and Ultimate Doom share one texture catalog — Ultimate
+Doom only adds the E4 maps and `SKY4` — so they are one target; E1–E3 slots work with any
+Doom IWAD, E4 slots need the Ultimate Doom `doom.wad`.)
 
 ## Using it
 
@@ -27,8 +29,8 @@ page tells you it replaces:
 # Doom II (e.g. the page says "Replaces MAP07")
 dsda-doom -iwad doom2.wad -file doom2-map07-123456.wad -warp 7
 
-# Doom / Ultimate Doom (e.g. "Replaces E2M4")
-dsda-doom -iwad doom.wad -file ultimate-e2m4-123456.wad -warp 2 4
+# Doom / Ultimate Doom (e.g. "Replaces E4M2")
+dsda-doom -iwad doom.wad -file doom1-e4m2-123456.wad -warp 4 2
 
 # Freedoom works the same way
 gzdoom -iwad freedoom2.wad -file doom2-map07-123456.wad -warp 7
@@ -90,7 +92,7 @@ src/                  generator core (pure ESM, browser + Node 22)
   wad.js                binary PWAD serialisation / parsing / validation
   zdbsp.js validate.js  node-builder wrapper, model self-checks
 vendor/zdbsp-wasm/    ZDBSP compiled to WebAssembly (GPL-2.0, see licences below)
-test/                 node --test suite (60 tests incl. Romero-rule checks)
+test/                 node --test suite (67 tests incl. Romero-rule + catalog checks)
 scripts/              texture validator + DSDA-Doom headless verification
 docs/CONTRACT.md      API + LevelModel contract used while building the UI/core
 .github/workflows/    GitHub Pages deploy workflow
@@ -99,19 +101,19 @@ docs/CONTRACT.md      API + LevelModel contract used while building the UI/core
 ## Tests & verification
 
 ```bash
-npm test                       # 60 unit/integration tests, zero dependencies (Node 22)
+npm test                       # 67 unit/integration tests, zero dependencies (Node 22)
 node scripts/check_textures.mjs   # theme names vs. doom.wad / doom2.wad / Freedoom
 node scripts/verify_wad.mjs       # generate + load sample WADs headlessly in DSDA-Doom
 ```
 
 `check_textures.mjs` and `verify_wad.mjs` expect IWAD paths and a DSDA-Doom binary at the
 top of the scripts; they skip with a notice when those files are absent. The verification
-suite covers 42 WADs across all three target games (all themes, sizes, monster levels, lock
-toggles, plus explicit-slot cases) and loads each in two IWADs with DSDA-Doom 0.30.2 — Doom
-II WADs in `doom2.wad` and `freedoom2.wad`, Doom/Ultimate Doom WADs in `doom.wad` and
-`freedoom1.wad` — 84/84 timedemo passes. (The `doom.wad` available during development was
-Ultimate Doom; Doom 1 maps are restricted to long-standing classic texture names and E1–E3
-slots.)
+suite covers 30 WADs across both target games (all themes, sizes, monster levels, lock
+toggles, plus explicit slots including E4) and loads each in two IWADs with DSDA-Doom 0.30.2 —
+Doom II WADs in `doom2.wad` and `freedoom2.wad`, Doom WADs in `doom.wad` and `freedoom1.wad`
+— 60/60 timedemo passes. (The `doom.wad` available during development was
+Ultimate Doom; Doom maps are restricted to long-standing classic texture names, and E4
+slots require the Ultimate Doom `doom.wad`.)
 
 ## GitHub Pages
 

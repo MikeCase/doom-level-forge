@@ -2,7 +2,7 @@
 // Parse TEXTURE1/TEXTURE2 and flat ranges from the local IWADs and verify that
 // every texture/flat name a game target can emit exists in the matching IWADs:
 //   doom2             -> doom2.wad + freedoom2.wad
-//   doom1 / ultimate  -> doom.wad  + freedoom1.wad
+//   doom1             -> doom.wad  + freedoom1.wad
 // Exits 0 with a skip notice when the local IWAD paths are absent.
 
 import fs from 'node:fs';
@@ -20,7 +20,6 @@ export const IWAD_PATHS = {
 export const TARGET_IWADS = {
   doom2: [IWAD_PATHS.doom2, IWAD_PATHS.freedoom2],
   doom1: [IWAD_PATHS.doom, IWAD_PATHS.freedoom1],
-  ultimate: [IWAD_PATHS.doom, IWAD_PATHS.freedoom1],
 };
 
 export const DEFAULT_IWADS = Object.values(IWAD_PATHS);

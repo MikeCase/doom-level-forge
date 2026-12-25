@@ -584,8 +584,8 @@ test('doors: 128-wide slices, vanilla front/back convention, matching specials a
   }
 });
 
-test('geometry invariants hold for classic targets (doom1/ultimate) too', () => {
-  for (const game of ['doom1', 'ultimate']) {
+test('geometry invariants hold for classic target (doom1) too', () => {
+  for (const game of ['doom1']) {
     for (const theme of ['tech', 'toxic', 'brick', 'marble', 'hell']) {
       for (const size of ['small', 'medium', 'large']) {
         const m = generateLevel({ seed: 7, game, theme, size, monsters: 'medium', keys: true });

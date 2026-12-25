@@ -1,7 +1,7 @@
 // Parameters, public option lists and theme texture/flat sets.
 // Texture/flat pools are curated per game target:
 //   doom2              -> verified in doom2.wad + freedoom2.wad
-//   doom1 / ultimate   -> verified in doom.wad + freedoom1.wad (classic pools)
+//   doom1              -> verified in doom.wad + freedoom1.wad (classic pools)
 // scripts/check_textures.mjs and test/textures.test.mjs enforce this.
 
 import { hashString, UINT32_MAX } from './rng.js';
@@ -11,19 +11,13 @@ export const GAMES = [
     id: 'doom1',
     name: 'Doom',
     iwad: 'doom.wad',
-    blurb: 'Doom (1993) Episodes 1–3 — E1M1–E3M9, classic bestiary.',
+    blurb: 'Doom / Ultimate Doom — E1M1–E4M9, classic bestiary.',
   },
   {
     id: 'doom2',
     name: 'Doom II',
     iwad: 'doom2.wad',
     blurb: 'Doom II / Freedoom Phase 2 — MAP01–MAP32, full Doom II bestiary.',
-  },
-  {
-    id: 'ultimate',
-    name: 'Ultimate Doom',
-    iwad: 'doom.wad',
-    blurb: 'Ultimate Doom Episodes 1–4 — E1M1–E4M9, classic bestiary.',
   },
 ];
 
@@ -50,9 +44,8 @@ function episodeSlots(episodes) {
 
 /** Valid map slots per game, canonical order. */
 export const SLOTS = {
-  doom1: episodeSlots(3),
+  doom1: episodeSlots(4),
   doom2: Array.from({ length: 32 }, (_, i) => `MAP${String(i + 1).padStart(2, '0')}`),
-  ultimate: episodeSlots(4),
 };
 
 export const DEFAULT_PARAMS = {
@@ -70,7 +63,7 @@ export const DEFAULT_PARAMS = {
  * Each theme has ONE corridor look and 3–4 room looks (wall, floor, ceiling,
  * trim, light range, ceiling-height band, optional hazard). Base tables are
  * valid in doom2.wad + freedoom2.wad; `classic` overrides are valid in
- * doom.wad + freedoom1.wad for doom1/ultimate.
+ * doom.wad + freedoom1.wad for doom1.
  *
  * Hazard specials (vanilla): 5 = 10 hp/s (lava/hellslime), 7 = 5 hp/s
  * (nukage/slime). Only pool looks carry a `pool: { flat, special }`; the room
@@ -195,7 +188,7 @@ export const THEME_DEFS = [
 export const THEMES = THEME_DEFS.map((t) => ({ id: t.id, name: t.name, blurb: t.blurb }));
 
 export function isClassicGame(game) {
-  return game === 'doom1' || game === 'ultimate';
+  return game === 'doom1';
 }
 
 /** Resolve a theme definition (curated looks) for a game target. */
@@ -264,8 +257,7 @@ export const SIZE_DEFS = {
 /** Map slot rules per game. */
 export const GAME_SLOTS = {
   doom2: { kind: 'map', count: 32 },
-  doom1: { kind: 'episode', episodes: 3, mapsPerEpisode: 9 },
-  ultimate: { kind: 'episode', episodes: 4, mapsPerEpisode: 9 },
+  doom1: { kind: 'episode', episodes: 4, mapsPerEpisode: 9 },
 };
 
 /** Deterministically pick a valid map slot name for seed + game. */
@@ -286,8 +278,7 @@ export function pickMapName(seed, game) {
 export function isValidMapName(mapName, game) {
   if (typeof mapName !== 'string') return false;
   if (game === 'doom2') return /^MAP(0[1-9]|[12][0-9]|3[0-2])$/.test(mapName);
-  if (game === 'doom1') return /^E[1-3]M[1-9]$/.test(mapName);
-  if (game === 'ultimate') return /^E[1-4]M[1-9]$/.test(mapName);
+  if (game === 'doom1') return /^E[1-4]M[1-9]$/.test(mapName);
   return false;
 }
 

@@ -7,11 +7,6 @@ const ALL_SLOTS = {
   doom2: Array.from({ length: 32 }, (_, i) => `MAP${String(i + 1).padStart(2, '0')}`),
   doom1: (() => {
     const out = [];
-    for (let e = 1; e <= 3; e++) for (let m = 1; m <= 9; m++) out.push(`E${e}M${m}`);
-    return out;
-  })(),
-  ultimate: (() => {
-    const out = [];
     for (let e = 1; e <= 4; e++) for (let m = 1; m <= 9; m++) out.push(`E${e}M${m}`);
     return out;
   })(),
@@ -31,16 +26,20 @@ test('map slot names are valid and cover every slot for each game', () => {
     }
     assert.equal(seen.size, valid.size, `${game}: slots hit ${seen.size}/${valid.size}`);
   }
-  // doom1 must never emit E4 slots; doom2 never emits E slots.
-  for (let seed = 0; seed < 300; seed++) {
-    assert.ok(!pickMapName(seed, 'doom1').startsWith('E4'));
+  // doom1 includes E4 slots; doom2 never emits E slots.
+  let sawE4 = false;
+  for (let seed = 0; seed < 600; seed++) {
+    const d1 = pickMapName(seed, 'doom1');
+    if (d1.startsWith('E4')) sawE4 = true;
+    assert.ok(isValidMapName(d1, 'doom1'));
     assert.ok(!pickMapName(seed, 'doom2').startsWith('E'));
     assert.ok(isValidMapName(pickMapName(seed, 'doom2'), 'doom2'));
   }
+  assert.ok(sawE4, 'doom1 should reach E4 slots');
 });
 
 test('LevelModel carries game info and a mapName valid for its game', () => {
-  for (const game of ['doom2', 'doom1', 'ultimate']) {
+  for (const game of ['doom2', 'doom1']) {
     const def = getGameDef(game);
     for (const seed of [0, 1, 42, 1234, 99999, 4294967295]) {
       for (const theme of ['tech', 'hell']) {
@@ -58,7 +57,7 @@ test('LevelModel carries game info and a mapName valid for its game', () => {
 test('game participates in seed derivation; same seed differs per game', () => {
   let differences = 0;
   for (const seed of [1, 1234, 55555, 987654321]) {
-    const levels = ['doom2', 'doom1', 'ultimate'].map((game) =>
+    const levels = ['doom2', 'doom1'].map((game) =>
       generateLevel({ seed, game, theme: 'tech', size: 'small', monsters: 'medium', keys: true })
     );
     const grids = new Set(levels.map((m) => m.grid.cells.join(',')));
@@ -71,7 +70,7 @@ test('game participates in seed derivation; same seed differs per game', () => {
 });
 
 test('determinism per game: model deep-equal and WAD bytes identical', async () => {
-  for (const game of ['doom1', 'ultimate', 'doom2']) {
+  for (const game of ['doom1', 'doom2']) {
     const p = { seed: 24680, game, theme: 'marble', size: 'small', monsters: 'low', keys: true };
     const a = generateLevel(p);
     const b = generateLevel(p);
@@ -88,13 +87,12 @@ test('compileWad filename shape and map marker per game', async () => {
   const samples = [
     { game: 'doom2', seed: 123456 },
     { game: 'doom1', seed: 123456 },
-    { game: 'ultimate', seed: 123456 },
   ];
   for (const s of samples) {
     const res = await compileWad({ seed: s.seed, game: s.game, theme: 'tech', size: 'small', monsters: 'off', keys: false });
     const expected = `${s.game}-${res.level.mapName.toLowerCase()}-${s.seed}.wad`;
     assert.equal(res.filename, expected);
-    assert.match(res.filename, /^(doom2-map\d\d|doom1-e[1-3]m[1-9]|ultimate-e[1-4]m[1-9])-\d+\.wad$/);
+    assert.match(res.filename, /^(doom2-map\d\d|doom1-e[1-4]m[1-9])-\d+\.wad$/);
     assert.equal(res.wad[0], 0x50); // P
     assert.equal(res.wad[1], 0x57); // W
     assert.ok(res.level.mapName === pickMapName(s.seed, s.game));
@@ -110,11 +108,10 @@ test('ZDBSP compiles varied MAP## slots and E#M# slots including episode 4', asy
   // Find seeds that hit a spread of slots for each game.
   const want = {
     doom2: ['MAP01', 'MAP07', 'MAP15', 'MAP31', 'MAP32'],
-    doom1: ['E1M1', 'E2M4', 'E3M9'],
-    ultimate: ['E1M1', 'E4M1', 'E4M2', 'E4M9'],
+    doom1: ['E1M1', 'E2M4', 'E3M9', 'E4M1', 'E4M2', 'E4M9'],
   };
   let compiled = 0;
-  for (const game of ['doom2', 'doom1', 'ultimate']) {
+  for (const game of ['doom2', 'doom1']) {
     const targets = want[game];
     const seedsFor = new Map();
     for (let seed = 0; seed < 5000 && seedsFor.size < targets.length; seed++) {
@@ -139,12 +136,15 @@ test('ZDBSP compiles varied MAP## slots and E#M# slots including episode 4', asy
       compiled++;
     }
   }
-  assert.ok(compiled >= 12);
+  assert.ok(compiled >= 11);
 });
 
-test('invalid game clamps to doom2 default', () => {
-  const m = generateLevel({ seed: 1, game: 'nope' });
-  assert.equal(m.params.game, DEFAULT_PARAMS.game);
-  assert.equal(m.game.id, 'doom2');
-  assert.ok(m.mapName.startsWith('MAP'));
+test('invalid game clamps to doom2 default (including dropped ultimate)', () => {
+  for (const game of ['nope', 'ultimate']) {
+    const m = generateLevel({ seed: 1, game });
+    assert.equal(m.params.game, DEFAULT_PARAMS.game);
+    assert.equal(m.params.game, 'doom2');
+    assert.equal(m.game.id, 'doom2');
+    assert.ok(m.mapName.startsWith('MAP'));
+  }
 });
